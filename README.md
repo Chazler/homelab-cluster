@@ -41,8 +41,7 @@ Metrics Server, Prometheus, Grafana, Alertmanager and external-dns are not curre
 | Service network | `10.96.0.0/12` |
 | Cilium LoadBalancer pool | `10.0.0.240/28` (`.241` through `.254`) |
 
-Envoy Gateway uses `10.0.0.242`. AdGuard DNS uses `10.0.0.243` and exposes
-TCP and UDP port 53 directly to the LAN.
+Envoy Gateway uses `10.0.0.242`.
 
 Cilium owns Kubernetes Service routing. Talos has `cluster.proxy.disabled: true`; do not reinstall kube-proxy unless `cilium.kubeProxyReplacement` is disabled first.
 
