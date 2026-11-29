@@ -48,7 +48,9 @@ talosctl gen config homelab-cluster https://10.0.0.10:6443 \
   --config-patch @talos/patches/dns.yaml
 ```
 
-Match the generation versions to `talos/versions.yaml`. The explicit Talos
+Match the generation versions to the deployed versions verified on the nodes.
+The Tuppr targets in `apps/platform/tuppr/values.yaml` can be ahead during a rollout.
+The explicit Talos
 version keeps the tracked v1alpha1 patches compatible when using a newer CLI;
 fresh Talos 1.14 configurations use separate network configuration documents
 and require converting these legacy network patches before generation.
@@ -361,6 +363,58 @@ the filesystem symptom.
 References: [Longhorn read-only recovery](https://longhorn.io/kb/troubleshooting-volume-readonly-or-io-error/)
 and [ext4 emergency read-only detection and recovery limitations](https://github.com/longhorn/longhorn/issues/13452).
 
+### Enable Git-managed upgrades with Tuppr
+
+Argo CD discovers the Tuppr chart in `apps/platform/tuppr`. Both upgrade plans
+start disabled. Tuppr uses control-plane IPs for Talos API endpoints and
+proxies worker operations through them. Talos 1.13 only allows Kubernetes Talos
+API access on control-plane machines. A dry-run on `10.0.0.20` confirmed that
+Talos rejects this feature on a worker.
+
+Inspect `machine.features.kubernetesTalosAPIAccess` on the control plane.
+Talos applies each allowed role to every allowed namespace. Review those
+combinations, then preview the change and apply it without a reboot. Verify the
+live setting and node readiness before enabling any plan.
+
+```bash
+talosctl --endpoints 10.0.0.10 --nodes 10.0.0.10 patch machineconfig \
+  --mode no-reboot --patch @talos/patches/tuppr-api-access.yaml --dry-run
+# After reviewing the preview, repeat without --dry-run.
+kubectl wait --for=condition=Ready node/k8s-controlplane-1 --timeout=2m
+kubectl -n tuppr rollout status deployment/tuppr --timeout=5m
+```
+
+The `tuppr` namespace can request Talos `os:admin` credentials. Restrict who
+can create workloads, Talos ServiceAccounts, or read Secrets in that namespace.
+Include the API access patch in local machine configurations before reapplying
+them or provisioning replacement nodes.
+
+Verify the running Talos version on all three nodes, the Kubernetes API server
+version, and each kubelet version. Set the corresponding values in
+`apps/platform/tuppr/values.yaml` to the verified versions before enabling
+`talosEnabled` and `kubernetesEnabled`. Investigate any version mismatch before
+enabling a plan. Argo sync applies the declared targets. Check Tuppr's status
+for completion and verify the versions on the nodes.
+
+```bash
+talosctl --endpoints 10.0.0.10 --nodes 10.0.0.10,10.0.0.20,10.0.0.30 version
+kubectl version
+kubectl get nodes -o wide
+kubectl get talosupgrade,kubernetesupgrade
+```
+
+Renovate proposes separate Talos and Kubernetes target bumps for manual review.
+Merge during a maintenance window because Argo sync can start the rollout.
+The Talos plan requires an explicit node selector. For the first rollout, use
+`upgrades.talosNodeSelector` with
+`matchLabels: {kubernetes.io/hostname: k8s-worker-1}` after verifying the node's
+label. The plan upgrades one node at a time and waits for CSI volumes to detach
+and active Longhorn volumes to be healthy. Before expanding the selector,
+verify worker 2's live install image uses its Image Factory schematic with
+`i915`. Keep direct Talos access available through the single control-plane
+reboot. If a rollout fails, inspect its status and the controller logs before
+changing the target. The manual procedures below are available for recovery.
+
 ### Upgrade Kubernetes
 
 Before a minor upgrade, save an etcd snapshot and the live Talos machine
@@ -395,8 +449,8 @@ Kubelet updates can restart workloads; the single control plane may also
 briefly interrupt API access. If interrupted, rerun the same explicit target
 command to continue rather than assuming all components upgraded.
 
-After live validation, update `talos/versions.yaml`, the generation versions
-above, and the Kubernetes version in README. Refresh ignored local machine
+After live validation, update the Tuppr baseline if its Kubernetes plan is
+disabled, the generation version above, and the Kubernetes version in README. Refresh ignored local machine
 configurations from the live nodes so a future apply cannot revert the
 Kubernetes component images. Keep snapshots and generated configurations
 private: they contain credentials.

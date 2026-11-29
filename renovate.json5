@@ -79,23 +79,19 @@
       versioningTemplate: 'docker',
     },
     {
-      // talos/controlplane.yaml and worker*.yaml are gitignored (they carry cluster
-      // credentials) and regenerated locally with talosctl, so Renovate can't read
-      // the live Talos/Kubernetes version from them directly. talos/versions.yaml is
-      // a small tracked file that stands in for that version so upgrades still show
-      // up in the dashboard.
+      // These pins are rendered as Tuppr upgrade targets when the plans are enabled.
       customType: 'regex',
       description: 'Talos Linux version',
-      managerFilePatterns: ['/^talos/versions\\.yaml$/'],
-      matchStrings: ["talos:\\s*(?<currentValue>v?[0-9.]+)"],
+      managerFilePatterns: ['/^apps/platform/tuppr/values\\.yaml$/'],
+      matchStrings: ["talosVersion:\\s*(?<currentValue>v?[0-9.]+)"],
       depNameTemplate: 'siderolabs/talos',
       datasourceTemplate: 'github-releases',
     },
     {
       customType: 'regex',
       description: 'Kubernetes version running on Talos',
-      managerFilePatterns: ['/^talos/versions\\.yaml$/'],
-      matchStrings: ["kubernetes:\\s*(?<currentValue>v?[0-9.]+)"],
+      managerFilePatterns: ['/^apps/platform/tuppr/values\\.yaml$/'],
+      matchStrings: ["kubernetesVersion:\\s*(?<currentValue>v?[0-9.]+)"],
       depNameTemplate: 'kubernetes/kubernetes',
       datasourceTemplate: 'github-releases',
     },
