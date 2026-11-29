@@ -1,4 +1,7 @@
 {{- if and .Values.tuppr.enabled .Values.upgrades.talosEnabled }}
+{{- if not (or .Values.upgrades.talosNodeSelector.matchLabels .Values.upgrades.talosNodeSelector.matchExpressions) }}
+{{- fail "upgrades.talosNodeSelector must contain matchLabels or matchExpressions" }}
+{{- end }}
 apiVersion: tuppr.home-operations.com/v1alpha1
 kind: TalosUpgrade
 metadata:
@@ -9,10 +12,8 @@ spec:
   talos:
     version: {{ .Values.upgrades.talosVersion | quote }}
   parallelism: 1
-  {{- with .Values.upgrades.talosNodeSelector }}
   nodeSelector:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- required "upgrades.talosNodeSelector must select at least one node explicitly" .Values.upgrades.talosNodeSelector | toYaml | nindent 4 }}
   policy:
     waitForVolumeDetach: true
   healthChecks:

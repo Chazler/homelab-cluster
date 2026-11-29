@@ -366,15 +366,21 @@ and [ext4 emergency read-only detection and recovery limitations](https://github
 ### Enable Git-managed upgrades with Tuppr
 
 Argo CD discovers the Tuppr chart in `apps/platform/tuppr`. Both upgrade plans
-start disabled. Apply the tracked API access patch to each node from the Talos
-admin workstation. Check the live API access settings first and preserve any
-existing allowed roles and namespaces when preparing the patch.
+start disabled. Tuppr uses control-plane IPs for Talos API endpoints and
+proxies worker operations through them. Talos 1.13 only allows Kubernetes Talos
+API access on control-plane machines. A dry-run on `10.0.0.20` confirmed that
+Talos rejects this feature on a worker.
+
+Inspect `machine.features.kubernetesTalosAPIAccess` on the control plane.
+Talos applies each allowed role to every allowed namespace. Review those
+combinations, then preview the change and apply it without a reboot. Verify the
+live setting and node readiness before enabling any plan.
 
 ```bash
-for node in 10.0.0.10 10.0.0.20 10.0.0.30; do
-  talosctl --endpoints 10.0.0.10 --nodes "$node" patch machineconfig \
-    --mode no-reboot --patch @talos/patches/tuppr-api-access.yaml || break
-done
+talosctl --endpoints 10.0.0.10 --nodes 10.0.0.10 patch machineconfig \
+  --mode no-reboot --patch @talos/patches/tuppr-api-access.yaml --dry-run
+# After reviewing the preview, repeat without --dry-run.
+kubectl wait --for=condition=Ready node/k8s-controlplane-1 --timeout=2m
 kubectl -n tuppr rollout status deployment/tuppr --timeout=5m
 ```
 
@@ -399,7 +405,8 @@ kubectl get talosupgrade,kubernetesupgrade
 
 Renovate proposes separate Talos and Kubernetes target bumps for manual review.
 Merge during a maintenance window because Argo sync can start the rollout.
-For the first Talos rollout, use `upgrades.talosNodeSelector` with
+The Talos plan requires an explicit node selector. For the first rollout, use
+`upgrades.talosNodeSelector` with
 `matchLabels: {kubernetes.io/hostname: k8s-worker-1}` after verifying the node's
 label. The plan upgrades one node at a time and waits for CSI volumes to detach
 and active Longhorn volumes to be healthy. Before expanding the selector,
