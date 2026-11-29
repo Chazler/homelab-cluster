@@ -13,5 +13,5 @@ upgrades:
     matchLabels:
       kubernetes.io/hostname: k8s-worker-1
   kubernetesEnabled: false
-  talosVersion: v1.13.13
+  talosVersion: v1.14.7
   kubernetesVersion: v1.36.5
