@@ -13,10 +13,11 @@ Last verified: 2026-08-14.
 | Worker, storage, media and home automation | `k8s-worker-2` | `10.0.0.30` |
 | Envoy Gateway | `envoy-gateway` | `10.0.0.242` |
 
-- Talos Linux 1.13.7
+- Talos Linux 1.13.13 on `k8s-worker-1` and 1.13.7 on the other nodes
 - Kubernetes 1.36.5
 - Cilium 1.18.5 with full kube-proxy replacement, LB-IPAM and L2 announcements
 - Argo CD with automated pruning and self-healing
+- Tuppr 0.5.14 manages Talos upgrades for `k8s-worker-1`. The Kubernetes upgrade plan is disabled.
 - Envoy Gateway and Gateway API
 - cert-manager with Cloudflare DNS-01 validation
 - Longhorn with two replicas per active volume
