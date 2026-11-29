@@ -1,0 +1,36 @@
+{{- if and .Values.tuppr.enabled .Values.upgrades.talosEnabled }}
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: homelab
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  talos:
+    version: {{ .Values.upgrades.talosVersion | quote }}
+  parallelism: 1
+  {{- with .Values.upgrades.talosNodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  policy:
+    waitForVolumeDetach: true
+  healthChecks:
+    - apiVersion: longhorn.io/v1beta2
+      kind: Volume
+      namespace: longhorn
+      description: Attached Longhorn volumes are healthy
+      expr: 'status.state == "detached" || status.robustness == "healthy"'
+---
+{{- end }}
+{{- if and .Values.tuppr.enabled .Values.upgrades.kubernetesEnabled }}
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: homelab
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  kubernetes:
+    version: {{ .Values.upgrades.kubernetesVersion | quote }}
+{{- end }}

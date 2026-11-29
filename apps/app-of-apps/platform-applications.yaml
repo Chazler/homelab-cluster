@@ -23,6 +23,12 @@ spec:
         server: https://kubernetes.default.svc
         namespace: '{{path.basename}}'
       ignoreDifferences:
+        # Tuppr injects its admission webhook CA bundle at runtime.
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          name: tuppr-validating-webhook
+          jqPathExpressions:
+            - .webhooks[].clientConfig.caBundle
         # Kubernetes/Helm may default/mutate PVC template fields; ignore drift for Vault.
         - group: apps
           kind: StatefulSet
