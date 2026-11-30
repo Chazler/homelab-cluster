@@ -532,14 +532,7 @@ sources from the private `git@github.com:Chazler/homelab-private.git` repo
 instead: every top-level `apps/*` directory in that repo becomes an
 Application, normally in its matching namespace. The split utility applications
 retain the existing `services` namespace; `media-stack` retains `jellyfin`.
-`apps/archive` is excluded from discovery. The `hermes` Application uses
-`private-hermes-admin`, scoped to the existing `services` namespace and its
-ClusterRoleBinding permission. Its existing `hermes-k8s-admin` ServiceAccount
-remains bound to `cluster-admin`; this exception belongs only to the Hermes
-chart. Hermes can read Secrets
-and make changes anywhere in Kubernetes, so keep its access limited to
-trusted operators. Its API credential is a rotating, pod-projected token,
-not a stored admin kubeconfig.
+`apps/archive` is excluded from discovery.
 Argo CD authenticates with a read-only deploy key, stored as a `SealedSecret`
 at `apps/core/argocd/templates/private-repo-secret.yaml` (part of the
 self-managed `argocd` chart, so it reconciles like any other in-repo change).

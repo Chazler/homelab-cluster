@@ -145,24 +145,3 @@ spec:
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
----
-apiVersion: argoproj.io/v1alpha1
-kind: AppProject
-metadata:
-  name: private-hermes-admin
-  namespace: argocd
-spec:
-  description: Hermes chart with its existing cluster role binding.
-  sourceRepos:
-    - git@github.com:Chazler/homelab-private.git
-  destinations:
-    - server: https://kubernetes.default.svc
-      namespace: services
-  clusterResourceWhitelist:
-    - group: ""
-      kind: Namespace
-    - group: rbac.authorization.k8s.io
-      kind: ClusterRoleBinding
-  namespaceResourceWhitelist:
-    - group: "*"
-      kind: "*"
