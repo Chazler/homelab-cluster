@@ -25,6 +25,8 @@ spec:
         name: authentik-forward-auth-{{ "{{request.object.metadata.name}}" }}
         namespace: {{ "{{request.object.metadata.namespace}}" | quote }}
         synchronize: true
+        # Keep the generated object in place when replacing this policy.
+        orphanDownstreamOnPolicyDelete: true
         generateExisting: true
         data:
           apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -75,6 +77,8 @@ spec:
         name: allow-{{ "{{request.object.metadata.name}}" }}-forward-auth
         namespace: {{ .Values.policies.authentikForwardAuth.authentikNamespace | quote }}
         synchronize: true
+        # Keep the generated object in place when replacing this policy.
+        orphanDownstreamOnPolicyDelete: true
         generateExisting: true
         data:
           apiVersion: gateway.networking.k8s.io/v1beta1
