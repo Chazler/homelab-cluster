@@ -13,7 +13,7 @@ Last verified: 2026-08-14.
 | Worker, storage, media and home automation | `k8s-worker-2` | `10.0.0.30` |
 | Envoy Gateway | `envoy-gateway` | `10.0.0.242` |
 
-- Talos Linux 1.13.13 on `k8s-worker-1` and 1.13.7 on the other nodes
+- Talos Linux 1.14.7 on `k8s-worker-1` and 1.13.7 on the other nodes
 - Kubernetes 1.36.5
 - Cilium 1.18.5 with full kube-proxy replacement, LB-IPAM and L2 announcements
 - Argo CD with automated pruning and self-healing
