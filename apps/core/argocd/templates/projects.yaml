@@ -83,6 +83,12 @@ spec:
       kind: PriorityClass
     - group: kyverno.io
       kind: ClusterPolicy
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
+    - group: policies.kyverno.io
+      kind: GeneratingPolicy
     - group: cert-manager.io
       kind: ClusterIssuer
     - group: gateway.networking.k8s.io
