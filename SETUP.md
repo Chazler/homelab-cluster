@@ -646,8 +646,9 @@ Disable login and clear the password on any temporary restore administrator
 before connecting production clients. PostgreSQL requires its bootstrap role to
 retain SUPERUSER and system-object ownership; keep that role inaccessible.
 
-PostgreSQL 18 uses `/var/lib/postgresql/18/docker` below the PVC mount at
-`/var/lib/postgresql` for the shared and Jellystat databases. Authentik retains
+For the shared and Jellystat databases, mount the PVC at `/var/lib/postgresql`
+and set `PGDATA` to the target major version's directory, such as
+`/var/lib/postgresql/19/docker` for PostgreSQL 19. Authentik retains
 its upstream chart's `/bitnami/postgresql/data` layout and non-root UID 1001.
 Its explicit `existingClaim` avoids replacing the old PVC. Changing a StatefulSet
 from `volumeClaimTemplates` to `existingClaim` requires stopping the StatefulSet
