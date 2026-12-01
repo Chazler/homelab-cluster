@@ -15,6 +15,16 @@ spec:
           - path: "apps/*"
           - path: "apps/archive"
             exclude: true
+  # Argo CD server-side diff rejects these bound PVCs when volumeName is
+  # omitted from the chart. Keep SSA for sync and use legacy diff for these apps.
+  templatePatch: |
+    {{- if has .path.basename (list "polylearn" "postgres") }}
+    metadata:
+      annotations:
+        argocd.argoproj.io/compare-options: ServerSideDiff=false
+    {{- else }}
+    {}
+    {{- end }}
   template:
     metadata:
       name: '{{ .path.basename }}'
