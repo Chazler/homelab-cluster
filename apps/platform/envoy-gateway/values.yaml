@@ -1,4 +1,8 @@
 gateway-helm:
+  global:
+    images:
+      envoyGateway:
+        image: docker.io/envoyproxy/gateway:v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1
   deployment:
     envoyGateway:
       resources:

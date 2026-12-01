@@ -458,7 +458,19 @@ private: they contain credentials.
 ### Upgrade Talos
 
 Upgrade one node at a time. Upgrade and verify each worker before upgrading the
-control plane:
+control plane.
+
+Worker 2 serves the Jellyfin media library from the local `jellyfin-media`
+PV. Its `ExistingVolumeConfig` in `talos/patches/worker-2.yaml` selects the
+existing ext4 filesystem by UUID and mounts it at `/var/mnt/vault`. The Talos
+installation uses the separate 512 GB NVMe drive. Before any worker 2 Talos
+upgrade, verify both disk identities, the live media mount, and an Image
+Factory installer with the worker's existing extensions, including `i915`
+and `iscsi-tools`. Use an in-place upgrade of the Talos system drive. After it
+rejoins, verify the media PVC, the source of Jellyfin's `/data` mount, and a
+read from an existing video before resuming maintenance.
+
+Run each upgrade only after the previous node and its volumes have recovered.
 
 ```bash
 talosctl upgrade --nodes 10.0.0.20 --image <installer-image>
@@ -520,14 +532,7 @@ sources from the private `git@github.com:Chazler/homelab-private.git` repo
 instead: every top-level `apps/*` directory in that repo becomes an
 Application, normally in its matching namespace. The split utility applications
 retain the existing `services` namespace; `media-stack` retains `jellyfin`.
-`apps/archive` is excluded from discovery. The `hermes` Application uses
-`private-hermes-admin`, scoped to the existing `services` namespace and its
-ClusterRoleBinding permission. Its existing `hermes-k8s-admin` ServiceAccount
-remains bound to `cluster-admin`; this exception belongs only to the Hermes
-chart. Hermes can read Secrets
-and make changes anywhere in Kubernetes, so keep its access limited to
-trusted operators. Its API credential is a rotating, pod-projected token,
-not a stored admin kubeconfig.
+`apps/archive` is excluded from discovery.
 Argo CD authenticates with a read-only deploy key, stored as a `SealedSecret`
 at `apps/core/argocd/templates/private-repo-secret.yaml` (part of the
 self-managed `argocd` chart, so it reconciles like any other in-repo change).

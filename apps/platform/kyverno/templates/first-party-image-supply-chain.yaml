@@ -1,80 +1,61 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: audit-first-party-image-digest-pin
 spec:
-  validationFailureAction: Audit
-  background: true
-  admission: true
-  emitWarning: false
-  rules:
-    - name: require-digest-for-chazler-images
-      skipBackgroundRequests: true
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-      validate:
-        allowExistingViolations: true
-        message: >-
-          First-party ghcr.io/chazler images must be pinned by digest
-          (@sha256:...), not a mutable tag.
-        foreach:
-          - list: "request.object.spec.containers[]"
-            deny:
-              conditions:
-                all:
-                  - key: "{{ "{{" }} regex_match('^ghcr\\.io/chazler/.*', element.image) {{ "}}" }}"
-                    operator: Equals
-                    value: true
-                  - key: "{{ "{{" }} regex_match('.*@sha256:[a-f0-9]{64}$', element.image) {{ "}}" }}"
-                    operator: Equals
-                    value: false
-          - list: "request.object.spec.initContainers[] || `[]`"
-            deny:
-              conditions:
-                all:
-                  - key: "{{ "{{" }} regex_match('^ghcr\\.io/chazler/.*', element.image) {{ "}}" }}"
-                    operator: Equals
-                    value: true
-                  - key: "{{ "{{" }} regex_match('.*@sha256:[a-f0-9]{64}$', element.image) {{ "}}" }}"
-                    operator: Equals
-                    value: false
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])
+  validations:
+    - expression: >-
+        variables.containers.all(container,
+          !container.image.startsWith('ghcr.io/chazler/') ||
+          container.image.matches('@sha256:[a-f0-9]{64}$'))
+      message: First-party ghcr.io/chazler images must be pinned by digest.
 ---
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: audit-first-party-image-cosign-signature
 spec:
-  # Audit mode: no ghcr.io/chazler image is signed yet. This documents the
-  # gap for evaluation before enforcing; signing has to be added in each
-  # upstream image-build repo.
-  validationFailureAction: Audit
-  background: false
-  admission: true
-  emitWarning: false
-  rules:
-    - name: verify-chazler-image-signature
-      skipBackgroundRequests: true
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/chazler/*"
-          failureAction: Audit
-          mutateDigest: false
-          verifyDigest: false
-          required: true
-          useCache: true
-          attestors:
-            - entries:
-                - keyless:
-                    issuer: "https://token.actions.githubusercontent.com"
-                    subject: "https://github.com/Chazler/*"
-                    rekor:
-                      url: https://rekor.sigstore.dev
-                  signatureAlgorithm: sha256
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: false
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: false
+    required: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE", "UPDATE"]
+  matchImageReferences:
+    - glob: "ghcr.io/chazler/*"
+  attestors:
+    - name: github
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github[.]com/Chazler/.*$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers)
+          .all(image, verifyImageSignatures(image, [attestors.github]) > 0)
+      message: First-party ghcr.io/chazler images must carry a valid GitHub Actions signature.
