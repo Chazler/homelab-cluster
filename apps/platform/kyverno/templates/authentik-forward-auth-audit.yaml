@@ -1,50 +1,26 @@
 {{- if .Values.policies.authentikForwardAuth.enabled }}
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: audit-authentik-forward-auth-securitypolicy
 spec:
-  # The generate rule in authentik-forward-auth.yaml creates the protecting
-  # SecurityPolicy asynchronously in the background. If generation ever fails
-  # silently (background controller down, label typo, a generate race), the
-  # labeled HTTPRoute would otherwise go live with no ext-authz gate and no
-  # signal that anything is wrong. This policy re-scans labeled HTTPRoutes on
-  # a background schedule and reports (does not block) any that are missing
-  # their matching SecurityPolicy, so the gap shows up in `kubectl get
-  # policyreport` instead of going unnoticed.
-  validationFailureAction: Audit
-  background: true
-  admission: true
-  emitWarning: false
-  rules:
-    - name: require-forward-auth-securitypolicy
-      match:
-        any:
-          - resources:
-              kinds:
-                - gateway.networking.k8s.io/v1/HTTPRoute
-              selector:
-                matchLabels:
-                  {{ .Values.policies.authentikForwardAuth.labelKey }}: {{ .Values.policies.authentikForwardAuth.labelValue | quote }}
-      skipBackgroundRequests: true
-      context:
-        - name: matchingSecurityPolicies
-          apiCall:
-            method: GET
-            urlPath: "/apis/gateway.envoyproxy.io/v1alpha1/namespaces/{{ "{{request.object.metadata.namespace}}" }}/securitypolicies"
-            jmesPath: "items[?metadata.name=='authentik-forward-auth-{{ "{{request.object.metadata.name}}" }}'] | length(@)"
-      validate:
-        allowExistingViolations: true
-        message: >-
-          HTTPRoute {{ "{{request.object.metadata.namespace}}" }}/{{ "{{request.object.metadata.name}}" }}
-          carries {{ .Values.policies.authentikForwardAuth.labelKey }}={{ .Values.policies.authentikForwardAuth.labelValue | quote }}
-          but no matching authentik-forward-auth-* SecurityPolicy exists. The route may be
-          serving traffic without the forward-auth ext-authz gate — check the
-          generate-authentik-forward-auth ClusterPolicy and background controller.
-        deny:
-          conditions:
-            any:
-              - key: "{{ "{{matchingSecurityPolicies}}" }}"
-                operator: Equals
-                value: 0
+  # Report a labeled route whose asynchronously generated ext-authz policy is missing.
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        {{ .Values.policies.authentikForwardAuth.labelKey }}: {{ .Values.policies.authentikForwardAuth.labelValue | quote }}
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["httproutes"]
+        operations: ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        dyn(resource.List('gateway.envoyproxy.io/v1alpha1', 'securitypolicies', object.metadata.namespace).items)
+          .exists(policy, policy.metadata.name == 'authentik-forward-auth-' + object.metadata.name)
+      message: A forward-auth HTTPRoute is missing its matching Authentik SecurityPolicy.
 {{- end }}

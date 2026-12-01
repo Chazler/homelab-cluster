@@ -1,97 +1,90 @@
 {{- if .Values.policies.authentikForwardAuth.enabled }}
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+{{- $auth := .Values.policies.authentikForwardAuth }}
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
-  name: generate-authentik-forward-auth
+  name: generate-authentik-forward-auth-securitypolicy
 spec:
-  validationFailureAction: Enforce
-  background: true
-  admission: true
-  emitWarning: false
-  rules:
-    - name: generate-forward-auth-securitypolicy
-      match:
-        any:
-          - resources:
-              kinds:
-                - gateway.networking.k8s.io/v1/HTTPRoute
-              selector:
-                matchLabels:
-                  {{ .Values.policies.authentikForwardAuth.labelKey }}: {{ .Values.policies.authentikForwardAuth.labelValue | quote }}
-      skipBackgroundRequests: false
-      generate:
-        apiVersion: gateway.envoyproxy.io/v1alpha1
-        kind: SecurityPolicy
-        name: authentik-forward-auth-{{ "{{request.object.metadata.name}}" }}
-        namespace: {{ "{{request.object.metadata.namespace}}" | quote }}
-        synchronize: true
-        generateExisting: true
-        data:
-          apiVersion: gateway.envoyproxy.io/v1alpha1
-          kind: SecurityPolicy
-          metadata:
-            name: authentik-forward-auth-{{ "{{request.object.metadata.name}}" }}
-            namespace: {{ "{{request.object.metadata.namespace}}" | quote }}
-          spec:
-            targetRefs:
-              - group: gateway.networking.k8s.io
-                kind: HTTPRoute
-                name: {{ "{{request.object.metadata.name}}" | quote }}
-            extAuth:
-              failOpen: false
-              headersToExtAuth:
-                - cookie
-                - x-forwarded-host
-                - x-forwarded-proto
-                - x-forwarded-uri
-              http:
-                backendRefs:
-                  - group: ""
-                    kind: Service
-                    name: {{ required "policies.authentikForwardAuth.authentikServiceName is required when enabled" .Values.policies.authentikForwardAuth.authentikServiceName | quote }}
-                    namespace: {{ required "policies.authentikForwardAuth.authentikNamespace is required when enabled" .Values.policies.authentikForwardAuth.authentikNamespace | quote }}
-                    port: {{ required "policies.authentikForwardAuth.authentikServicePort is required when enabled" .Values.policies.authentikForwardAuth.authentikServicePort }}
-                path: /outpost.goauthentik.io/auth/envoy
-                headersToBackend:
-                  - x-authentik-username
-                  - x-authentik-groups
-                  - x-authentik-entitlements
-                  - x-authentik-email
-                  - x-authentik-name
-                  - x-authentik-uid
-    - name: generate-forward-auth-referencegrant
-      match:
-        any:
-          - resources:
-              kinds:
-                - Namespace
-              selector:
-                matchLabels:
-                  {{ .Values.policies.authentikForwardAuth.namespaceLabelKey }}: {{ .Values.policies.authentikForwardAuth.namespaceLabelValue | quote }}
-      skipBackgroundRequests: true
-      generate:
-        apiVersion: gateway.networking.k8s.io/v1beta1
-        kind: ReferenceGrant
-        name: allow-{{ "{{request.object.metadata.name}}" }}-forward-auth
-        namespace: {{ .Values.policies.authentikForwardAuth.authentikNamespace | quote }}
-        synchronize: true
-        generateExisting: true
-        data:
-          apiVersion: gateway.networking.k8s.io/v1beta1
-          kind: ReferenceGrant
-          metadata:
-            name: allow-{{ "{{request.object.metadata.name}}" }}-forward-auth
-            namespace: {{ .Values.policies.authentikForwardAuth.authentikNamespace | quote }}
-          spec:
-            from:
-              - group: gateway.networking.k8s.io
-                kind: HTTPRoute
-                namespace: {{ "{{request.object.metadata.name}}" | quote }}
-              - group: gateway.envoyproxy.io
-                kind: SecurityPolicy
-                namespace: {{ "{{request.object.metadata.name}}" | quote }}
-            to:
-              - group: ""
-                kind: Service
-                name: {{ .Values.policies.authentikForwardAuth.authentikServiceName | quote }}
+  evaluation:
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+    orphanDownstreamOnPolicyDelete:
+      enabled: true
+    skipBackgroundRequests: false
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        {{ $auth.labelKey }}: {{ $auth.labelValue | quote }}
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["httproutes"]
+        operations: ["CREATE", "UPDATE"]
+  generate:
+    - expression: >-
+        generator.Apply(object.metadata.namespace, [{
+          "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+          "kind": "SecurityPolicy",
+          "metadata": dyn({"name": "authentik-forward-auth-" + object.metadata.name}),
+          "spec": dyn({
+            "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": object.metadata.name}],
+            "extAuth": dyn({
+              "failOpen": false,
+              "headersToExtAuth": ["cookie", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-uri"],
+              "http": dyn({
+                "backendRefs": [dyn({
+                  "group": "", "kind": "Service",
+                  "name": {{ required "policies.authentikForwardAuth.authentikServiceName is required when enabled" $auth.authentikServiceName | quote }},
+                  "namespace": {{ required "policies.authentikForwardAuth.authentikNamespace is required when enabled" $auth.authentikNamespace | quote }},
+                  "port": {{ required "policies.authentikForwardAuth.authentikServicePort is required when enabled" $auth.authentikServicePort }},
+                  "weight": 1
+                })],
+                "path": "/outpost.goauthentik.io/auth/envoy",
+                "headersToBackend": [
+                  "x-authentik-username", "x-authentik-groups", "x-authentik-entitlements",
+                  "x-authentik-email", "x-authentik-name", "x-authentik-uid"
+                ]
+              })
+            })
+          })
+        }])
+---
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: generate-authentik-forward-auth-referencegrant
+spec:
+  evaluation:
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+    orphanDownstreamOnPolicyDelete:
+      enabled: true
+    skipBackgroundRequests: true
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        {{ $auth.namespaceLabelKey }}: {{ $auth.namespaceLabelValue | quote }}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces"]
+        operations: ["CREATE", "UPDATE"]
+  generate:
+    - expression: >-
+        generator.Apply({{ $auth.authentikNamespace | quote }}, [{
+          "apiVersion": "gateway.networking.k8s.io/v1beta1",
+          "kind": "ReferenceGrant",
+          "metadata": dyn({"name": "allow-" + object.metadata.name + "-forward-auth"}),
+          "spec": dyn({
+            "from": [
+              {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "namespace": object.metadata.name},
+              {"group": "gateway.envoyproxy.io", "kind": "SecurityPolicy", "namespace": object.metadata.name}
+            ],
+            "to": [{"group": "", "kind": "Service", "name": {{ $auth.authentikServiceName | quote }}}]
+          })
+        }])
 {{- end }}
