@@ -304,21 +304,25 @@ kubectl -n longhorn get engineimages.longhorn.io
 kubectl -n longhorn get engines.longhorn.io
 ```
 
-For manager 1.12.1, the documented V1 live engine upgrade path starts at 1.11.x.
-Use the documented offline procedure for older 1.10.1 engines: pause Argo
-reconciliation, record and stop every writer of the selected PVC, and wait for
-the volume to detach. In Longhorn, use the volume's **Upgrade Engine** operation
-to select the default engine supplied by the installed manager, then restore
-the original workload replicas. Start with one low-impact volume and verify
-the engine version, replica health, filesystem writability and application
-behaviour before proceeding. Pause the monitoring operator before stopping
-its managed StatefulSets. Keep unused volumes detached.
+With manager 1.13.0, use the offline procedure for attached V1 volumes on
+engine 1.10.1. Start with a low-impact PVC. Record its volume identity and all
+writers, verify an independent backup, pause reconciliation for the workload,
+stop its writers, and wait for detachment. Select **Upgrade Engine** and the
+default engine image in Longhorn. Restore the original replicas and verify the
+engine version, replica health, filesystem writability, and application
+behavior before proceeding. Keep unused volumes detached.
 
-After the old engines have caught up and all workloads are healthy, prepare
-the next manager upgrade separately through GitOps. Manager 1.13.0 supports V1
-live engine upgrades from 1.12.x on healthy blockdev volumes; iSCSI frontends
-require the offline procedure. V2 volumes have a separate instance-manager
-upgrade procedure. Never remove an old engine image while volumes reference it.
+Group attached volumes by workload so each application has a single maintenance
+window. For Vault, work on one standby member at a time and verify it rejoins
+unsealed before continuing. Pause the monitoring operator before stopping its
+managed StatefulSets. Take particular care with the single-replica volumes
+for ntfy, Alertmanager, Prometheus, and Grafana. For Jellyfin, the Longhorn
+claim is `jellyfin-config`. Keep the separate local `jellyfin-media` PV out of
+the maintenance operation and verify media access after the restart.
+
+Manager 1.13.0 supports V1 live upgrades from 1.12.x on healthy blockdev
+volumes. Use offline upgrades for iSCSI frontends. V2 volumes have a separate
+instance-manager procedure. Keep old engine images while volumes reference them.
 
 Stop on degraded or faulted volumes, failed mounts, read-only filesystems, or
 application errors. Longhorn does not support manager downgrades: reverting
