@@ -1,0 +1,37 @@
+{{- if and .Values.tuppr.enabled .Values.upgrades.talosEnabled }}
+{{- if not (or .Values.upgrades.talosNodeSelector.matchLabels .Values.upgrades.talosNodeSelector.matchExpressions) }}
+{{- fail "upgrades.talosNodeSelector must contain matchLabels or matchExpressions" }}
+{{- end }}
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: homelab
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  talos:
+    version: {{ .Values.upgrades.talosVersion | quote }}
+  parallelism: 1
+  nodeSelector:
+    {{- required "upgrades.talosNodeSelector must select at least one node explicitly" .Values.upgrades.talosNodeSelector | toYaml | nindent 4 }}
+  policy:
+    waitForVolumeDetach: true
+  healthChecks:
+    - apiVersion: longhorn.io/v1beta2
+      kind: Volume
+      namespace: longhorn
+      description: Attached Longhorn volumes are healthy
+      expr: 'status.state == "detached" || status.robustness == "healthy"'
+---
+{{- end }}
+{{- if and .Values.tuppr.enabled .Values.upgrades.kubernetesEnabled }}
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: homelab
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  kubernetes:
+    version: {{ .Values.upgrades.kubernetesVersion | quote }}
+{{- end }}

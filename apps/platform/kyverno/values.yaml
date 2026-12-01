@@ -81,6 +81,17 @@ kyverno:
               - patch
               - delete
 
+  reportsController:
+    rbac:
+      clusterRole:
+        extraResources:
+          - apiGroups: ["gateway.networking.k8s.io"]
+            resources: ["httproutes"]
+            verbs: ["get", "list", "watch"]
+          - apiGroups: ["gateway.envoyproxy.io"]
+            resources: ["securitypolicies"]
+            verbs: ["get", "list", "watch"]
+
 policies:
   authentikForwardAuth:
     enabled: true
