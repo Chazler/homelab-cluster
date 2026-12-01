@@ -2,6 +2,8 @@ argo-cd:
   fullnameOverride: argocd
   
   global:
+    image:
+      tag: "v3.6.3@sha256:f2e45010dbd6aeff01b845d212b436b2d8e7f44d90d437274906c2ab21e59e0d"
     logging:
       level: info
       format: json
@@ -70,6 +72,8 @@ argo-cd:
   
   redis:
     enabled: true
+    image:
+      tag: "8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
   
   dex:
     enabled: false
