@@ -49,6 +49,8 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: trivy-operator
     - server: https://kubernetes.default.svc
+      namespace: tuppr
+    - server: https://kubernetes.default.svc
       namespace: vault
     - server: https://kubernetes.default.svc
       namespace: vault-secret-sync
@@ -81,6 +83,12 @@ spec:
       kind: PriorityClass
     - group: kyverno.io
       kind: ClusterPolicy
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
+    - group: policies.kyverno.io
+      kind: GeneratingPolicy
     - group: cert-manager.io
       kind: ClusterIssuer
     - group: gateway.networking.k8s.io
@@ -91,6 +99,10 @@ spec:
       kind: CiliumL2AnnouncementPolicy
     - group: cilium.io
       kind: CiliumLoadBalancerIPPool
+    - group: tuppr.home-operations.com
+      kind: TalosUpgrade
+    - group: tuppr.home-operations.com
+      kind: KubernetesUpgrade
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
@@ -126,6 +138,9 @@ spec:
   sourceRepos:
     - git@github.com:Chazler/homelab-private.git
   destinations:
+    # Tuppr workloads can request Talos administrator credentials.
+    - server: https://kubernetes.default.svc
+      namespace: "!tuppr"
     - server: https://kubernetes.default.svc
       namespace: "*"
   clusterResourceWhitelist:
@@ -133,27 +148,6 @@ spec:
       kind: Namespace
     - group: ""
       kind: PersistentVolume
-  namespaceResourceWhitelist:
-    - group: "*"
-      kind: "*"
----
-apiVersion: argoproj.io/v1alpha1
-kind: AppProject
-metadata:
-  name: private-hermes-admin
-  namespace: argocd
-spec:
-  description: Hermes chart with its existing cluster role binding.
-  sourceRepos:
-    - git@github.com:Chazler/homelab-private.git
-  destinations:
-    - server: https://kubernetes.default.svc
-      namespace: services
-  clusterResourceWhitelist:
-    - group: ""
-      kind: Namespace
-    - group: rbac.authorization.k8s.io
-      kind: ClusterRoleBinding
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"

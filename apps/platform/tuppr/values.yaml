@@ -1,0 +1,17 @@
+tuppr:
+  enabled: true
+  rbac:
+    healthCheckRules:
+      - apiGroups: ["longhorn.io"]
+        resources: ["volumes"]
+        verbs: ["get", "list", "watch"]
+
+# Enable each plan after verifying its baseline version on the live cluster.
+upgrades:
+  talosEnabled: true
+  talosNodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: k8s-worker-1
+  kubernetesEnabled: false
+  talosVersion: v1.14.7
+  kubernetesVersion: v1.36.5
