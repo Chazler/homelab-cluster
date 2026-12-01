@@ -7,7 +7,7 @@ imagePullSecrets:
 
 image:
   repository: ghcr.io/chazler/portfolio
-  digest: sha256:d36097499502a17a46ccc9cdecf08b3379a5caaa506b987be67cf85178a2d095
+  digest: sha256:93ad159aba1cb0a81f72a5786dfb14dfe99857720f036fca7222625d4b79eb35
   pullPolicy: IfNotPresent
 
 service:
@@ -40,7 +40,7 @@ probes:
   failureThreshold: 3
 
 serverApi:
-  image: joeriberman/server-api:latest@sha256:174694fd3f2725f0ee2971c59ced62722f9c4c217e74c65714226c10660a6742
+  image: joeriberman/server-api:latest@sha256:a001bc7f0fb03d354c04278024a1ec10f3661377b4805452fed02c1cde766e5f
   secretName: server-api-env
   resources:
     requests:

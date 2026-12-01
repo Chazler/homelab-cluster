@@ -16,6 +16,20 @@ argo-cd:
       url: https://argocd.joeriberman.nl
       # No documented use case needs interactive kubectl exec via the UI/API.
       exec.enabled: false
+      resource.customizations.health.tuppr.home-operations.com_TalosUpgrade: &tupprHealth |
+        local status = obj.status or {}
+        if status.observedGeneration ~= obj.metadata.generation then
+          return {status = "Progressing", message = "Waiting for Tuppr to observe this target"}
+        end
+        local message = status.message or status.phase or "Waiting for Tuppr"
+        if status.phase == "Completed" then
+          return {status = "Healthy", message = message}
+        end
+        if status.phase == "Failed" then
+          return {status = "Degraded", message = message}
+        end
+        return {status = "Progressing", message = message}
+      resource.customizations.health.tuppr.home-operations.com_KubernetesUpgrade: *tupprHealth
       oidc.config: |
         name: Authentik
         issuer: https://auth.joeriberman.nl/application/o/argocd-oidc/

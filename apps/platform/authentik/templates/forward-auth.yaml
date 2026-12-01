@@ -18,7 +18,6 @@ data:
 {{- $apps := list
   (dict "slug" "argocd" "name" "Argo CD" "hostname" "argocd.joeriberman.nl")
   (dict "slug" "vault" "name" "Vault" "hostname" "vault.joeriberman.nl")
-  (dict "slug" "adguard" "name" "AdGuard Home" "hostname" "adguard.joeriberman.nl")
   (dict "slug" "umami" "name" "Umami" "hostname" "umami.joeriberman.nl")
   (dict "slug" "n8n" "name" "n8n" "hostname" "n8n.joeriberman.nl")
   (dict "slug" "idea-triage" "name" "Idea Triage" "hostname" "idea-triage.joeriberman.nl")
@@ -31,7 +30,6 @@ data:
   (dict "slug" "sabnzbd" "name" "SABnzbd" "hostname" "sabnzbd.joeriberman.nl")
   (dict "slug" "nextcloud" "name" "Nextcloud" "hostname" "nextcloud.joeriberman.nl")
   (dict "slug" "vibe-trading" "name" "Vibe-Trading" "hostname" "vibe-trading.joeriberman.nl")
-  (dict "slug" "hermes" "name" "Hermes Agent" "hostname" "hermes.joeriberman.nl")
   (dict "slug" "devbox" "name" "Devbox" "hostname" "devbox.joeriberman.nl")
 }}
 {{- range $app := $apps }}

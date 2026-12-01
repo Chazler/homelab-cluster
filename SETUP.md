@@ -48,7 +48,9 @@ talosctl gen config homelab-cluster https://10.0.0.10:6443 \
   --config-patch @talos/patches/dns.yaml
 ```
 
-Match the generation versions to `talos/versions.yaml`. The explicit Talos
+Match the generation versions to the deployed versions verified on the nodes.
+The Tuppr targets in `apps/platform/tuppr/values.yaml` can be ahead during a rollout.
+The explicit Talos
 version keeps the tracked v1alpha1 patches compatible when using a newer CLI;
 fresh Talos 1.14 configurations use separate network configuration documents
 and require converting these legacy network patches before generation.
@@ -361,6 +363,58 @@ the filesystem symptom.
 References: [Longhorn read-only recovery](https://longhorn.io/kb/troubleshooting-volume-readonly-or-io-error/)
 and [ext4 emergency read-only detection and recovery limitations](https://github.com/longhorn/longhorn/issues/13452).
 
+### Enable Git-managed upgrades with Tuppr
+
+Argo CD discovers the Tuppr chart in `apps/platform/tuppr`. Both upgrade plans
+start disabled. Tuppr uses control-plane IPs for Talos API endpoints and
+proxies worker operations through them. Talos 1.13 only allows Kubernetes Talos
+API access on control-plane machines. A dry-run on `10.0.0.20` confirmed that
+Talos rejects this feature on a worker.
+
+Inspect `machine.features.kubernetesTalosAPIAccess` on the control plane.
+Talos applies each allowed role to every allowed namespace. Review those
+combinations, then preview the change and apply it without a reboot. Verify the
+live setting and node readiness before enabling any plan.
+
+```bash
+talosctl --endpoints 10.0.0.10 --nodes 10.0.0.10 patch machineconfig \
+  --mode no-reboot --patch @talos/patches/tuppr-api-access.yaml --dry-run
+# After reviewing the preview, repeat without --dry-run.
+kubectl wait --for=condition=Ready node/k8s-controlplane-1 --timeout=2m
+kubectl -n tuppr rollout status deployment/tuppr --timeout=5m
+```
+
+The `tuppr` namespace can request Talos `os:admin` credentials. Restrict who
+can create workloads, Talos ServiceAccounts, or read Secrets in that namespace.
+Include the API access patch in local machine configurations before reapplying
+them or provisioning replacement nodes.
+
+Verify the running Talos version on all three nodes, the Kubernetes API server
+version, and each kubelet version. Set the corresponding values in
+`apps/platform/tuppr/values.yaml` to the verified versions before enabling
+`talosEnabled` and `kubernetesEnabled`. Investigate any version mismatch before
+enabling a plan. Argo sync applies the declared targets. Check Tuppr's status
+for completion and verify the versions on the nodes.
+
+```bash
+talosctl --endpoints 10.0.0.10 --nodes 10.0.0.10,10.0.0.20,10.0.0.30 version
+kubectl version
+kubectl get nodes -o wide
+kubectl get talosupgrade,kubernetesupgrade
+```
+
+Renovate proposes separate Talos and Kubernetes target bumps for manual review.
+Merge during a maintenance window because Argo sync can start the rollout.
+The Talos plan requires an explicit node selector. For the first rollout, use
+`upgrades.talosNodeSelector` with
+`matchLabels: {kubernetes.io/hostname: k8s-worker-1}` after verifying the node's
+label. The plan upgrades one node at a time and waits for CSI volumes to detach
+and active Longhorn volumes to be healthy. Before expanding the selector,
+verify worker 2's live install image uses its Image Factory schematic with
+`i915`. Keep direct Talos access available through the single control-plane
+reboot. If a rollout fails, inspect its status and the controller logs before
+changing the target. The manual procedures below are available for recovery.
+
 ### Upgrade Kubernetes
 
 Before a minor upgrade, save an etcd snapshot and the live Talos machine
@@ -395,8 +449,8 @@ Kubelet updates can restart workloads; the single control plane may also
 briefly interrupt API access. If interrupted, rerun the same explicit target
 command to continue rather than assuming all components upgraded.
 
-After live validation, update `talos/versions.yaml`, the generation versions
-above, and the Kubernetes version in README. Refresh ignored local machine
+After live validation, update the Tuppr baseline if its Kubernetes plan is
+disabled, the generation version above, and the Kubernetes version in README. Refresh ignored local machine
 configurations from the live nodes so a future apply cannot revert the
 Kubernetes component images. Keep snapshots and generated configurations
 private: they contain credentials.
@@ -404,7 +458,19 @@ private: they contain credentials.
 ### Upgrade Talos
 
 Upgrade one node at a time. Upgrade and verify each worker before upgrading the
-control plane:
+control plane.
+
+Worker 2 serves the Jellyfin media library from the local `jellyfin-media`
+PV. Its `ExistingVolumeConfig` in `talos/patches/worker-2.yaml` selects the
+existing ext4 filesystem by UUID and mounts it at `/var/mnt/vault`. The Talos
+installation uses the separate 512 GB NVMe drive. Before any worker 2 Talos
+upgrade, verify both disk identities, the live media mount, and an Image
+Factory installer with the worker's existing extensions, including `i915`
+and `iscsi-tools`. Use an in-place upgrade of the Talos system drive. After it
+rejoins, verify the media PVC, the source of Jellyfin's `/data` mount, and a
+read from an existing video before resuming maintenance.
+
+Run each upgrade only after the previous node and its volumes have recovered.
 
 ```bash
 talosctl upgrade --nodes 10.0.0.20 --image <installer-image>
@@ -466,14 +532,7 @@ sources from the private `git@github.com:Chazler/homelab-private.git` repo
 instead: every top-level `apps/*` directory in that repo becomes an
 Application, normally in its matching namespace. The split utility applications
 retain the existing `services` namespace; `media-stack` retains `jellyfin`.
-`apps/archive` is excluded from discovery. The `hermes` Application uses
-`private-hermes-admin`, scoped to the existing `services` namespace and its
-ClusterRoleBinding permission. Its existing `hermes-k8s-admin` ServiceAccount
-remains bound to `cluster-admin`; this exception belongs only to the Hermes
-chart. Hermes can read Secrets
-and make changes anywhere in Kubernetes, so keep its access limited to
-trusted operators. Its API credential is a rotating, pod-projected token,
-not a stored admin kubeconfig.
+`apps/archive` is excluded from discovery.
 Argo CD authenticates with a read-only deploy key, stored as a `SealedSecret`
 at `apps/core/argocd/templates/private-repo-secret.yaml` (part of the
 self-managed `argocd` chart, so it reconciles like any other in-repo change).
