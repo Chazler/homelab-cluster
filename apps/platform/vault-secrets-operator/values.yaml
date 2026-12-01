@@ -2,6 +2,8 @@ vault-secrets-operator:
   controller:
     replicas: 1
     manager:
+      image:
+        tag: "2.0.0@sha256:cf2556e4f85569210e80a04538f21697a43f28b9320ce5b30e3c959f8eadf2e2"
       globalTransformationOptions:
         # Do not retain the source Vault payload alongside the generated keys.
         excludeRaw: true
