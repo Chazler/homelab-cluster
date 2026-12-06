@@ -4,6 +4,8 @@ authentik:
   global:
     revisionHistoryLimit: 3
     env:
+      - name: AUTHENTIK_WEB__BASE_URL
+        value: https://auth.joeriberman.nl
       - name: AUTHENTIK_BOOTSTRAP_EMAIL
         value: joeriberman@gmail.com
     envFrom:
