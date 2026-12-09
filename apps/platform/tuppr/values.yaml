@@ -14,4 +14,4 @@ upgrades:
       kubernetes.io/hostname: k8s-worker-1
   kubernetesEnabled: false
   talosVersion: v1.14.7
-  kubernetesVersion: v1.36.5
+  kubernetesVersion: v1.37.4
