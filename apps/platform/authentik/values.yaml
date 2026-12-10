@@ -75,6 +75,15 @@ authentik:
         adminPasswordKey: postgres-password
         userPasswordKey: password
     primary:
+      affinity:
+        nodeAffinity:
+          # Keep the database engine away from control-plane contention when a worker is available.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
       persistence:
         enabled: true
         existingClaim: authentik-postgresql-pg18
@@ -86,7 +95,6 @@ authentik:
           memory: 256Mi
         limits:
           memory: 512Mi
-      podAntiAffinityPreset: hard
 
 route:
   hostname: auth.joeriberman.nl
