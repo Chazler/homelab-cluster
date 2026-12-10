@@ -9,6 +9,8 @@ longhorn:
         tag: "v1.13.0@sha256:53950f78b7af38b8a943c298cd3020622191a4661a13036f69d83c154cc8690d"
   defaultSettings:
     concurrentAutomaticEngineUpgradePerNodeLimit: 0
+    # Limit the resource pressure when several replicas need to recover together.
+    concurrentReplicaRebuildPerNodeLimit: 2
     # The cluster has two storage nodes, so three replicas can never become healthy.
     defaultReplicaCount: 2
   persistence:

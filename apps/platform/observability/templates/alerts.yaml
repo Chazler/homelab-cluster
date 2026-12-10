@@ -62,3 +62,12 @@ spec:
             summary: Longhorn volume filesystem is read-only
             description: '{{ "{{" }} $labels.pvc_namespace {{ "}}" }}/{{ "{{" }} $labels.pvc {{ "}}" }} on {{ "{{" }} $labels.node {{ "}}" }} cannot accept writes. Check the Longhorn and Talos logs and follow the emergency read-only filesystem recovery procedure.'
             runbook_url: https://github.com/Chazler/homelab-cluster/blob/main/SETUP.md#recover-an-emergency-read-only-longhorn-filesystem
+        - alert: NodeSustainedIOStall
+          expr: >-
+            rate(node_pressure_io_stalled_seconds_total[3m]) > 0.1
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: Node workloads are stalling on I/O
+            description: '{{ "{{" }} $labels.instance {{ "}}" }} spent over 10% of the last three minutes with all non-idle tasks waiting for I/O. Check memory headroom, disk queues, and Longhorn rebuild activity.'
