@@ -52,3 +52,13 @@ spec:
           annotations:
             summary: Longhorn node storage is filling up
             description: '{{ "{{" }} $labels.node {{ "}}" }} has used {{ "{{" }} $value {{ "}}" }}% of the storage Longhorn schedules onto it.'
+        - alert: LonghornVolumeFilesystemReadOnly
+          expr: >-
+            max by (node, pvc_namespace, pvc, volume) (longhorn_volume_file_system_read_only) == 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Longhorn volume filesystem is read-only
+            description: '{{ "{{" }} $labels.pvc_namespace {{ "}}" }}/{{ "{{" }} $labels.pvc {{ "}}" }} on {{ "{{" }} $labels.node {{ "}}" }} cannot accept writes. Check the Longhorn and Talos logs and follow the emergency read-only filesystem recovery procedure.'
+            runbook_url: https://github.com/Chazler/homelab-cluster/blob/main/SETUP.md#recover-an-emergency-read-only-longhorn-filesystem
