@@ -62,9 +62,6 @@ subjects:
     name: {{ .Values.serviceAccountName }}
     namespace: {{ .Release.Namespace }}
   - kind: ServiceAccount
-    name: agent-devstation-diagnostics
-    namespace: agent-devstation
-  - kind: ServiceAccount
     name: agent-devstation
     namespace: agent-devstation
 {{- range .Values.execNamespaces }}
