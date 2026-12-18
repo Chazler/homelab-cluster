@@ -64,6 +64,9 @@ subjects:
   - kind: ServiceAccount
     name: agent-devstation-diagnostics
     namespace: agent-devstation
+  - kind: ServiceAccount
+    name: agent-devstation
+    namespace: agent-devstation
 {{- range .Values.execNamespaces }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
