@@ -15,6 +15,26 @@ data:
     metadata:
       name: Homelab forward-auth applications
     entries:
+      - model: authentik_core.group
+        identifiers:
+          name: leadfinder-guests
+        attrs:
+          name: leadfinder-guests
+          is_superuser: false
+      - model: authentik_policies_expression.expressionpolicy
+        identifiers:
+          name: leadfinder-guest-exclusion
+        attrs:
+          name: leadfinder-guest-exclusion
+          expression: |
+            return not ak_is_group_member(request.user, name="leadfinder-guests")
+      - model: authentik_policies_expression.expressionpolicy
+        identifiers:
+          name: leadfinder-access
+        attrs:
+          name: leadfinder-access
+          expression: |
+            return request.user.is_superuser or ak_is_group_member(request.user, name="leadfinder-guests")
 {{- $apps := list
   (dict "slug" "argocd" "name" "Argo CD" "hostname" "argocd.joeriberman.nl")
   (dict "slug" "vault" "name" "Vault" "hostname" "vault.joeriberman.nl")
@@ -32,6 +52,7 @@ data:
   (dict "slug" "vibe-trading" "name" "Vibe-Trading" "hostname" "vibe-trading.joeriberman.nl")
   (dict "slug" "devbox" "name" "Devbox" "hostname" "devbox.joeriberman.nl")
   (dict "slug" "openminutes" "name" "OpenMinutes" "hostname" "openminutes.joeriberman.nl")
+  (dict "slug" "leadfinder" "name" "Lead Finder" "hostname" "leadfinder.joeriberman.nl")
 }}
 {{- range $app := $apps }}
       - model: authentik_providers_proxy.proxyprovider
@@ -52,6 +73,15 @@ data:
           slug: {{ $app.slug }}
           provider: !Find [authentik_providers_proxy.proxyprovider, [name, forward-auth-{{ $app.slug }}]]
           meta_launch_url: https://{{ $app.hostname }}
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, {{ $app.slug }}]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, {{ if eq $app.slug "leadfinder" }}leadfinder-access{{ else }}leadfinder-guest-exclusion{{ end }}]]
+          order: 0
+        attrs:
+          enabled: true
+          failure_result: false
 {{- end }}
       - model: authentik_outposts.outpost
         identifiers:
