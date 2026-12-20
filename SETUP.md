@@ -189,7 +189,11 @@ kubectl rollout status statefulset/argocd-application-controller -n argocd
 
 ## 6. Enable GitOps
 
-Apply Cilium and Argo CD self-management, followed by the platform and workload ApplicationSets:
+Apply Cilium and Argo CD self-management, then the platform and workload ApplicationSets.
+Before Authentik starts, provision the [forward-auth blueprint](apps/platform/authentik/README.md)
+in its namespace. On a new cluster, allow the platform controllers to start first
+if they are needed to provision the blueprint. Verify the ConfigMap before
+checking Authentik readiness.
 
 ```bash
 kubectl apply -f apps/app-of-apps/cilium.yaml
