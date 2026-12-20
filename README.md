@@ -1,88 +1,59 @@
 # Homelab
 
-My portfolio runs on three small computers at home. This repository describes how they work together, from the operating system on each machine to the page you see at [joeriberman.nl](https://joeriberman.nl).
+I run a Kubernetes cluster on three mini PCs at home. This repo contains the cluster configuration and the code that deploys [my portfolio](https://joeriberman.nl).
 
-![A cutaway brick home with three mini PCs connected to a visitor’s laptop through the internet](docs/images/home.webp)
+## How it works
 
-[Inside the cluster](#inside-the-cluster) · [Architecture](#architecture) · [Configuration](#configuration) · [Setup](SETUP.md) · [Operations](cheatsheet.md)
+One machine manages the cluster. The other two run applications. All three provide storage.
 
-## From a change to a page view
+When I change the configuration on `main`, Argo CD applies it to the cluster. When someone visits the site, Envoy Gateway sends their request to one of two copies of the site.
 
-I publish a new version of the site by changing the image reference in [one file](apps/workloads/portfolio/values.yaml). Argo CD checks Git for changes and asks Kubernetes to roll out the update. The site is configured to run two copies, so Kubernetes can replace one while the other serves visitors.
+![Deployment from GitHub through Argo CD and Kubernetes, and web traffic from a browser through the router and Envoy Gateway to the portfolio](docs/images/portfolio.svg)
 
-When you visit the site, my router sends the encrypted connection to a gateway. The gateway reads the requested hostname and sends the request to the right service. The service picks a ready copy of the site. You use the same address even when the code moves to a different machine.
+## Stack
 
-![Two paths to the portfolio. Git changes go through Argo CD and Kubernetes. Visitors reach the running site through the router, Envoy Gateway and a Service.](docs/images/portfolio.svg)
-
-## Inside the cluster
-
-<img src="docs/images/nodes.webp" width="680" alt="Illustration of three mini PCs connected to the same home network">
-
-One machine coordinates the work. Two workers run applications. All three contribute storage. The illustration shows their roles on a shared network. Hardware shapes and cabling are illustrative.
-
-| Machine | Role | Node address |
-| --- | --- | --- |
-| `k8s-controlplane-1` | Runs the Kubernetes API and stores cluster state in etcd | `10.0.0.10` |
-| `k8s-worker-1` | Runs workloads including monitoring | `10.0.0.20` |
-| `k8s-worker-2` | Provides GPU acceleration and a local disk for workloads that need them | `10.0.0.30` |
-
-### What happens if a machine fails?
-
-If a worker stops, a healthy control plane can schedule replacement copies on another suitable node. A workload tied to a local disk or GPU may have to wait for that machine to return. If the single control plane stops, running containers can keep serving traffic, but Kubernetes cannot schedule replacements until the control plane recovers.
-
-Longhorn keeps two copies of data for standard replicated volumes. Some monitoring volumes use one copy to reduce disk writes. Replication helps with disk failures, but deleting a file affects every replica. Recovery from accidental deletion needs a separate backup.
-
-## Architecture
-
-The platform runs Kubernetes on [Talos Linux](talos/patches/). Git holds the desired configuration. Each link below leads to the code for that part of the system.
-
-| Layer | Implementation |
+| Component | What it does |
 | --- | --- |
-| Deployment | [Argo CD](apps/core/argocd/) watches `main`. [ApplicationSets](apps/app-of-apps/) discover Helm charts, reconcile drift and prune removed resources. |
-| Networking | [Cilium](apps/networking/cilium/) handles Service routing in place of kube-proxy, allocates load balancer addresses and announces them on the LAN. |
-| Web traffic | [Envoy Gateway](apps/platform/envoy-gateway/) routes HTTPS using Gateway API. [cert-manager](apps/platform/cert-manager/) renews certificates using Cloudflare DNS-01. |
-| Access | [Kyverno](apps/platform/kyverno/) applies forward authentication to labelled routes. [Authentik](apps/platform/authentik/) handles sign-in. The [portfolio](apps/workloads/portfolio/) allows public access. |
-| Credentials | [Vault](apps/platform/vault/) stores runtime values. [Vault Secrets Operator](apps/platform/vault-secret-sync/) syncs them into Kubernetes. [Sealed Secrets](apps/platform/sealed-secrets/) protects bootstrap credentials in Git. |
-| Storage | [Longhorn](apps/platform/longhorn/) manages persistent volumes across nodes. |
-| Monitoring | [Prometheus, Grafana and Alertmanager](apps/platform/observability/) collect metrics, display dashboards and route alerts. |
-| Maintenance | [Tuppr](apps/platform/tuppr/values.yaml) targets the first worker for Talos upgrades. Its Kubernetes upgrade plan is disabled. |
-
-## Configuration
+| [Talos Linux](talos/patches/) | Runs on all three machines |
+| [Argo CD](apps/core/argocd/) | Keeps the cluster in sync with Git |
+| [Cilium](apps/networking/cilium/) and [Envoy Gateway](apps/platform/envoy-gateway/) | Handle networking and web traffic |
+| [cert-manager](apps/platform/cert-manager/) | Renews TLS certificates |
+| [Authentik](apps/platform/authentik/) and [Kyverno](apps/platform/kyverno/) | Handle sign-in and enforce access rules |
+| [Vault](apps/platform/vault/) and [Sealed Secrets](apps/platform/sealed-secrets/) | Manage credentials |
+| [Longhorn](apps/platform/longhorn/) | Stores data across nodes |
+| [Prometheus, Grafana and Alertmanager](apps/platform/observability/) | Collect metrics, show dashboards and send alerts |
 
 <details>
-<summary>Network addresses and traffic routing</summary>
+<summary>Nodes and networking</summary>
 
-| Network | Range |
+| Node | Role | Address |
+| --- | --- | --- |
+| `k8s-controlplane-1` | Kubernetes API and etcd | `10.0.0.10` |
+| `k8s-worker-1` | Applications and monitoring | `10.0.0.20` |
+| `k8s-worker-2` | Applications, GPU and local storage | `10.0.0.30` |
+
+The router forwards TCP 443 to Envoy Gateway at `10.0.0.242`. Cilium replaces kube-proxy.
+
+| Network | CIDR |
 | --- | --- |
 | Nodes | `10.0.0.0/16` |
 | Pods | `10.244.0.0/16` |
 | Services | `10.96.0.0/12` |
-| Load balancers | `10.0.0.240/28` (addresses .241 through .254) |
-
-The router forwards TCP 443 to Envoy at `10.0.0.242`. Talos sets `cluster.proxy.disabled: true`. Keep kube-proxy disabled while Cilium provides full replacement.
+| Load balancers | `10.0.0.240/28` |
 
 </details>
 
 <details>
-<summary>Route protection and secrets</summary>
+<summary>What happens if a node fails?</summary>
 
-The `authentik-forward-auth: "true"` label triggers a fail-closed Envoy `SecurityPolicy`. The proxy outpost needs a separate route for `/outpost.goauthentik.io` to complete sign-in. Each protected hostname gets its own provider and application. Google is an identity source for Authentik.
+Kubernetes can restart workloads on another worker if it has the resources they need. Workloads tied to a local disk or GPU may have to wait for that worker to recover.
 
-Vault uses integrated Raft storage and KV v2. Keep kubeconfig, Talos credentials, generated machine configurations and plaintext Secrets out of Git. Only the Authentik namespace receives its Google OAuth client secret.
+There’s only one control plane. If it goes down, running containers can keep serving traffic, but Kubernetes can’t schedule replacements.
 
-</details>
-
-<details>
-<summary>Repository layout and version checks</summary>
-
-- [Talos patches](talos/patches/) configure the nodes during bootstrap.
-- [Core](apps/core/) manages Argo CD itself.
-- [Networking](apps/networking/) configures the cluster network.
-- [Platform](apps/platform/) holds shared infrastructure charts.
-- [Workloads](apps/workloads/) contains the portfolio chart.
-
-Each directory selected by an ApplicationSet must be a valid Helm chart. Upgrade targets can differ from installed versions during a rollout. Check `kubectl get nodes -o wide` for node OS and kubelet versions and `kubectl version` for the API server version.
+Longhorn normally keeps two copies of each volume. Some monitoring volumes have only one. Backups are still needed to recover deleted data.
 
 </details>
 
-[Build the cluster](SETUP.md) · [Maintenance and recovery](SETUP.md#operations) · [Command reference](cheatsheet.md)
+## Documentation
+
+[Setup and recovery](SETUP.md) · [Command reference](cheatsheet.md) · [Portfolio configuration](apps/workloads/portfolio/values.yaml)
