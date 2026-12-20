@@ -1,113 +1,88 @@
-# Homelab Kubernetes Cluster
+# Homelab
 
-Three-node Talos Linux cluster managed declaratively with Argo CD.
+My portfolio runs on three small computers at home. This repository describes how they work together, from the operating system on each machine to the page you see at [joeriberman.nl](https://joeriberman.nl).
 
-## Current state
+![A cutaway brick home with three mini PCs connected to a visitor’s laptop through the internet](docs/images/home.webp)
 
-Last verified: 2026-08-14.
+[Inside the cluster](#inside-the-cluster) · [Architecture](#architecture) · [Configuration](#configuration) · [Setup](SETUP.md) · [Operations](cheatsheet.md)
 
-| Role | Name | Address |
+## From a change to a page view
+
+I publish a new version of the site by changing the image reference in [one file](apps/workloads/portfolio/values.yaml). Argo CD checks Git for changes and asks Kubernetes to roll out the update. The site is configured to run two copies, so Kubernetes can replace one while the other serves visitors.
+
+When you visit the site, my router sends the encrypted connection to a gateway. The gateway reads the requested hostname and sends the request to the right service. The service picks a ready copy of the site. You use the same address even when the code moves to a different machine.
+
+![Two paths to the portfolio. Git changes go through Argo CD and Kubernetes. Visitors reach the running site through the router, Envoy Gateway and a Service.](docs/images/portfolio.svg)
+
+## Inside the cluster
+
+<img src="docs/images/nodes.webp" width="680" alt="Illustration of three mini PCs connected to the same home network">
+
+One machine coordinates the work. Two workers run applications. All three contribute storage. The illustration shows their roles on a shared network. Hardware shapes and cabling are illustrative.
+
+| Machine | Role | Node address |
 | --- | --- | --- |
-| Control plane and storage | `k8s-controlplane-1` | `10.0.0.10` |
-| Worker and storage | `k8s-worker-1` | `10.0.0.20` |
-| Worker, storage, media and home automation | `k8s-worker-2` | `10.0.0.30` |
-| Envoy Gateway | `envoy-gateway` | `10.0.0.242` |
+| `k8s-controlplane-1` | Runs the Kubernetes API and stores cluster state in etcd | `10.0.0.10` |
+| `k8s-worker-1` | Runs workloads including monitoring | `10.0.0.20` |
+| `k8s-worker-2` | Provides GPU acceleration and a local disk for workloads that need them | `10.0.0.30` |
 
-- Talos Linux 1.14.7 on `k8s-worker-1` and 1.13.7 on the other nodes
-- Kubernetes 1.36.5
-- Cilium 1.18.5 with full kube-proxy replacement, LB-IPAM and L2 announcements
-- Argo CD with automated pruning and self-healing
-- Tuppr 0.5.14 manages Talos upgrades for `k8s-worker-1`. The Kubernetes upgrade plan is disabled.
-- Envoy Gateway and Gateway API
-- cert-manager with Cloudflare DNS-01 validation
-- Longhorn with two replicas per active volume
-- Sealed Secrets
-- Authentik forward-auth for private application routes
-- Vault Community Edition with integrated Raft storage
+### What happens if a machine fails?
 
-The workload layer in this repo is limited to this portfolio site. The
-platform services above (ingress, auth, secrets, storage, policy,
-observability) are shared infrastructure for a larger set of self-hosted
-applications that live in a separate private repository and are not part of
-this public one. Container images are pinned by digest.
+If a worker stops, a healthy control plane can schedule replacement copies on another suitable node. A workload tied to a local disk or GPU may have to wait for that machine to return. If the single control plane stops, running containers can keep serving traffic, but Kubernetes cannot schedule replacements until the control plane recovers.
 
-Metrics Server, Prometheus, Grafana, Alertmanager and external-dns are not currently installed.
+Longhorn keeps two copies of data for standard replicated volumes. Some monitoring volumes use one copy to reduce disk writes. Replication helps with disk failures, but deleting a file affects every replica. Recovery from accidental deletion needs a separate backup.
 
-## Network
+## Architecture
+
+The platform runs Kubernetes on [Talos Linux](talos/patches/). Git holds the desired configuration. Each link below leads to the code for that part of the system.
+
+| Layer | Implementation |
+| --- | --- |
+| Deployment | [Argo CD](apps/core/argocd/) watches `main`. [ApplicationSets](apps/app-of-apps/) discover Helm charts, reconcile drift and prune removed resources. |
+| Networking | [Cilium](apps/networking/cilium/) handles Service routing in place of kube-proxy, allocates load balancer addresses and announces them on the LAN. |
+| Web traffic | [Envoy Gateway](apps/platform/envoy-gateway/) routes HTTPS using Gateway API. [cert-manager](apps/platform/cert-manager/) renews certificates using Cloudflare DNS-01. |
+| Access | [Kyverno](apps/platform/kyverno/) applies forward authentication to labelled routes. [Authentik](apps/platform/authentik/) handles sign-in. The [portfolio](apps/workloads/portfolio/) allows public access. |
+| Credentials | [Vault](apps/platform/vault/) stores runtime values. [Vault Secrets Operator](apps/platform/vault-secret-sync/) syncs them into Kubernetes. [Sealed Secrets](apps/platform/sealed-secrets/) protects bootstrap credentials in Git. |
+| Storage | [Longhorn](apps/platform/longhorn/) manages persistent volumes across nodes. |
+| Monitoring | [Prometheus, Grafana and Alertmanager](apps/platform/observability/) collect metrics, display dashboards and route alerts. |
+| Maintenance | [Tuppr](apps/platform/tuppr/values.yaml) targets the first worker for Talos upgrades. Its Kubernetes upgrade plan is disabled. |
+
+## Configuration
+
+<details>
+<summary>Network addresses and traffic routing</summary>
 
 | Network | Range |
 | --- | --- |
-| Node network | `10.0.0.0/16` |
-| Pod network | `10.244.0.0/16` |
-| Service network | `10.96.0.0/12` |
-| Cilium LoadBalancer pool | `10.0.0.240/28` (`.241` through `.254`) |
+| Nodes | `10.0.0.0/16` |
+| Pods | `10.244.0.0/16` |
+| Services | `10.96.0.0/12` |
+| Load balancers | `10.0.0.240/28` (addresses .241 through .254) |
 
-Envoy Gateway uses `10.0.0.242`.
+The router forwards TCP 443 to Envoy at `10.0.0.242`. Talos sets `cluster.proxy.disabled: true`. Keep kube-proxy disabled while Cilium provides full replacement.
 
-Cilium owns Kubernetes Service routing. Talos has `cluster.proxy.disabled: true`; do not reinstall kube-proxy unless `cilium.kubeProxyReplacement` is disabled first.
+</details>
 
-## Repository layout
+<details>
+<summary>Route protection and secrets</summary>
 
-```text
-apps/
-  app-of-apps/       Argo CD Applications and ApplicationSets
-  core/              Argo CD self-management
-  networking/        Cilium
-  platform/          cert-manager, Envoy, Kyverno, Longhorn, Vault, secrets
-  workloads/         Public user workloads (this repo carries only the portfolio site;
-                     other self-hosted apps live in a separate private repo)
-talos/
-  patches/           Safe, tracked Talos patches
-  controlplane.yaml  Generated locally; ignored because it contains credentials
-  worker.yaml        Generated locally; ignored because it contains credentials
-```
+The `authentik-forward-auth: "true"` label triggers a fail-closed Envoy `SecurityPolicy`. The proxy outpost needs a separate route for `/outpost.goauthentik.io` to complete sign-in. Each protected hostname gets its own provider and application. Google is an identity source for Authentik.
 
-Every directory selected by an ApplicationSet must be a valid Helm chart. Argo CD tracks `main` and applies changes with automated prune and self-heal.
+Vault uses integrated Raft storage and KV v2. Keep kubeconfig, Talos credentials, generated machine configurations and plaintext Secrets out of Git. Only the Authentik namespace receives its Google OAuth client secret.
 
-## Ingress and authentication
+</details>
 
-Public DNS points the application hostnames at the home connection, where TCP
-443 is forwarded to the Envoy Gateway address. cert-manager obtains the apex
-and wildcard certificates with Cloudflare DNS-01 challenges.
+<details>
+<summary>Repository layout and version checks</summary>
 
-Private HTTPRoutes use the `authentik-forward-auth: "true"` label. Kyverno
-generates a fail-closed Envoy external-auth `SecurityPolicy`; each application
-chart also exposes an unprotected `/outpost.goauthentik.io` route to the managed
-Authentik proxy outpost. Authentik has a separate forward-auth provider and
-application for every private hostname, so application policies remain isolated.
-Google sign-in is configured only as an Authentik source and uses the
-`auth.joeriberman.nl` callback.
+- [Talos patches](talos/patches/) configure the nodes during bootstrap.
+- [Core](apps/core/) manages Argo CD itself.
+- [Networking](apps/networking/) configures the cluster network.
+- [Platform](apps/platform/) holds shared infrastructure charts.
+- [Workloads](apps/workloads/) contains the portfolio chart.
 
-This portfolio site is intentionally public and skips the label. Some
-self-hosted applications in the private repo need to split a single
-hostname across authenticated and unauthenticated routes — e.g. a web UI
-behind Authentik forward-auth alongside a `/webhook` or sync/API path that
-native clients (mobile apps, CalDAV/MCP clients, webhook senders) hit
-directly, since those clients can't complete a browser SSO redirect and
-rely on the application's own token/API auth instead.
+Each directory selected by an ApplicationSet must be a valid Helm chart. Upgrade targets can differ from installed versions during a rollout. Check `kubectl get nodes -o wide` for node OS and kubelet versions and `kubectl version` for the API server version.
 
-## Secrets
+</details>
 
-Runtime application credentials are stored in Vault KV v2 and synchronized into
-Kubernetes Secrets by Vault Secrets Operator. Only encrypted bootstrap
-`SealedSecret` resources, such as Vault's Google Cloud KMS credential, belong
-in Git. The following local files are intentionally ignored:
-
-- `kubeconfig`
-- `talos/secrets.yml`
-- `talos/talosconfig`
-- `talos/controlplane.yaml`
-- `talos/worker.yaml`
-- plaintext `secret.yaml` files
-
-The Google OAuth client used by Authentik is synchronized from Vault only into
-the Authentik namespace. Operational procedures are in [SETUP.md](SETUP.md)
-and [cheatsheet.md](cheatsheet.md).
-
-## Current limitations
-
-- A single control-plane node means the Kubernetes API and etcd are not highly available.
-- Longhorn uses two replicas per volume. The third node adds placement options,
-  but two replicas do not replace an external backup.
-- Some private-repo workloads use retained local PVs that are node-bound
-  and not replicated by Longhorn.
+[Build the cluster](SETUP.md) · [Maintenance and recovery](SETUP.md#operations) · [Command reference](cheatsheet.md)
