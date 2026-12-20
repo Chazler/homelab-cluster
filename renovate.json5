@@ -12,7 +12,7 @@
   commitMessagePrefix: 'chore(deps):',
   prConcurrentLimit: 5,
 
-  // ghcr.io/chazler/* images (polylearn, idea-triage-frontend, idea-triage-api) are
+  // ghcr.io/chazler/* images are
   // private packages; a PAT with read:packages, stored as the GHCR_TOKEN secret in
   // the Mend portal, lets Renovate resolve their digests. GHCR's token-exchange
   // endpoint requires Basic auth (username + PAT as password) rather than a bearer

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" role="img" aria-labelledby="title">
+<title id="title">How deployment and visitor traffic reach the portfolio</title>
+<rect width="920" height="260" rx="16" fill="#102735"/>
+<g font-family="system-ui,sans-serif">
+<path d="M170 85H675Q701 85 701 110V150Q701 191 675 191H170 M701 130H750" fill="none" stroke="#5ed9cd" stroke-width="3"/>
+<text x="26" y="40" fill="#83e6d9" font-size="16" font-weight="600" letter-spacing="2">DEPLOY A CHANGE</text>
+<text x="26" y="146" fill="#83e6d9" font-size="16" font-weight="600" letter-spacing="2">VISIT THE SITE</text>
+<g transform="translate(26 85)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">GitHub</text><path d="M206 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<g transform="translate(249 85)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">Argo CD</text><path d="M206 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<g transform="translate(472 85)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">Kubernetes</text><path d="M198 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<g transform="translate(26 191)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">Browser</text><path d="M206 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<g transform="translate(249 191)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">Home router</text><path d="M206 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<g transform="translate(472 191)"><rect y="-27" width="182" height="54" rx="9" fill="#234454"/><text x="91" y="7" text-anchor="middle" font-size="20" fill="white">Envoy Gateway</text><path d="M198 -6l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/></g>
+<path d="M737 124l8 6-8 6" fill="none" stroke="#5ed9cd" stroke-width="3"/>
+<rect x="751" y="65" width="146" height="130" rx="12" fill="#a6eee2"/>
+<g text-anchor="middle" fill="#102735"><text x="824" y="112" font-size="22" font-weight="700">Portfolio</text><text x="824" y="143" font-size="18">Service</text><text x="824" y="169" font-size="18">+ two pods</text></g></g></svg>

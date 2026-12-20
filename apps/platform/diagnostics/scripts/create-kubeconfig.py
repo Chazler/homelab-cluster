@@ -30,7 +30,7 @@ config = {
     }}],
     'users': [{'name': 'codex-diagnostics', 'user': {'token': token}}],
     'contexts': [{'name': 'homelab-diagnostics', 'context': {
-        'cluster': 'homelab', 'user': 'codex-diagnostics', 'namespace': 'jellyfin',
+        'cluster': 'homelab', 'user': 'codex-diagnostics', 'namespace': 'diagnostics',
     }}],
     'current-context': 'homelab-diagnostics',
 }

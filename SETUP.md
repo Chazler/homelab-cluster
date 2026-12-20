@@ -17,7 +17,7 @@ You also need:
 - a domain whose DNS you control;
 - Cloudflare API credentials for cert-manager DNS-01 challenges;
 - a Google Cloud project and Web application OAuth client for protected routes;
-- suitable disks for Talos, Longhorn and any local media volume.
+- suitable disks for Talos, Longhorn and any local persistent volume.
 
 Fork or clone the repository and replace the example `joeriberman.nl`
 hostnames, node addresses, email allowlist, local storage path and node names.
@@ -58,9 +58,8 @@ and require converting these legacy network patches before generation.
 Review both generated files before applying them. Configure the correct installation disk, static address or DHCP reservation, interface, routes and certificate SANs. Generated machine configurations contain private keys and must remain outside Git.
 
 Generate or patch a separate worker configuration for each physical worker when
-their disks, interfaces, addresses or machine-specific mounts differ. The
-media worker additionally needs the local filesystem mounted at the path used
-by the media library's PV.
+their disks, interfaces, addresses or machine-specific mounts differ. Verify
+local filesystems are mounted at the paths required by their PVs.
 
 Validate them:
 
@@ -87,7 +86,7 @@ talosctl apply-config --insecure \
   --file talos/worker-2.yaml
 ```
 
-Remove the installer media after installation and wait for both machines to reboot.
+Remove the installer media after installation and wait for all three machines to reboot.
 
 ## 3. Configure talosctl and bootstrap etcd
 
@@ -106,8 +105,7 @@ Host DNS caching remains enabled. Talos renders `/system/resolved/resolv.conf`
 for kubelet with the router address; CoreDNS's `dnsPolicy: Default` inherits
 that resolver. Keep the standard Corefile's `forward . /etc/resolv.conf` so
 Talos's Kubernetes upgrade manifest reconciliation preserves this behavior.
-This also preserves the router's resolution of UniFi Protect `*.id.ui.direct`
-hostnames used by Home Assistant.
+This also preserves resolution of hostnames managed by the LAN router.
 
 ### Repair DNS configuration on an existing cluster
 
@@ -144,8 +142,8 @@ kubectl rollout restart deployment coredns -n kube-system
 kubectl rollout status deployment coredns -n kube-system
 ```
 
-Verify cluster service names, external domains and the actual UniFi Protect
-hostname from a workload pod. Run `talosctl upgrade-k8s --to <next-minor-patch>
+Verify service names, external domains and local DNS from a workload pod.
+Run `talosctl upgrade-k8s --to <next-minor-patch>
 --dry-run --pre-pull-images=false` and confirm it no longer changes the
 CoreDNS forwarding line before upgrading Kubernetes.
 
@@ -198,12 +196,6 @@ kubectl apply -f apps/app-of-apps/cilium.yaml
 kubectl apply -f apps/app-of-apps/argocd.yaml
 kubectl apply -f apps/app-of-apps/platform-applications.yaml
 kubectl apply -f apps/app-of-apps/workload-applications.yaml
-```
-
-Optionally, if a private services repo is configured (see "Private services repo" below):
-
-```bash
-kubectl apply -f apps/app-of-apps/private-applications.yaml
 ```
 
 Monitor reconciliation:
@@ -292,7 +284,7 @@ kubectl exec -n vault vault-2 -- sh -c 'VAULT_CACERT=/vault/userconfig/vault-ser
 Treat the manager chart and each volume's engine as separate upgrades. Before
 either operation, take an independent etcd snapshot and verified application
 PVC backups. A Longhorn volume snapshot alone is not an off-cluster backup.
-Keep user-excluded media claims out of backup helpers. If no Longhorn backup
+Keep user-excluded local claims out of backup helpers. If no Longhorn backup
 target is configured, local cold PVC archives and resource exports provide an
 independent recovery bundle, but are not a native Longhorn system backup.
 
@@ -315,10 +307,9 @@ behavior before proceeding. Keep unused volumes detached.
 Group attached volumes by workload so each application has a single maintenance
 window. For Vault, work on one standby member at a time and verify it rejoins
 unsealed before continuing. Pause the monitoring operator before stopping its
-managed StatefulSets. Take particular care with the single-replica volumes
-for ntfy, Alertmanager, Prometheus, and Grafana. For Jellyfin, the Longhorn
-claim is `jellyfin-config`. Keep the separate local `jellyfin-media` PV out of
-the maintenance operation and verify media access after the restart.
+managed StatefulSets. Take particular care with single-replica volumes for
+ntfy, Alertmanager, Prometheus and Grafana. Keep local PVs outside Longhorn
+maintenance and verify their mounts after restarting workloads.
 
 Manager 1.13.0 supports V1 live upgrades from 1.12.x on healthy blockdev
 volumes. Use offline upgrades for iSCSI frontends. V2 volumes have a separate
@@ -345,7 +336,7 @@ the original I/O error in the kernel log buffer.
 If automatic remounting fails, use a controlled full detach rather than repeated
 container restarts. Record original replicas, pause Argo's application controller
 and any workload operator, and stop every pod using the affected PVC. Preserve a
-verified local cold backup using a read-only helper mount; exclude media PVCs.
+verified local cold backup using a read-only helper mount; exclude local PVCs.
 Delete the helper, wait for the volume to become detached, then restore the
 original writers and controllers. CSI re-stage can then check and mount the
 filesystem afresh. Do not delete PVCs, force-detach mounted volumes, or run fsck
@@ -369,8 +360,8 @@ and [ext4 emergency read-only detection and recovery limitations](https://github
 
 ### Enable Git-managed upgrades with Tuppr
 
-Argo CD discovers the Tuppr chart in `apps/platform/tuppr`. Both upgrade plans
-start disabled. Tuppr uses control-plane IPs for Talos API endpoints and
+Argo CD discovers the Tuppr chart in `apps/platform/tuppr`. The Talos plan targets
+worker 1. The Kubernetes plan is disabled. Tuppr uses control-plane IPs for Talos API endpoints and
 proxies worker operations through them. Talos 1.13 only allows Kubernetes Talos
 API access on control-plane machines. A dry-run on `10.0.0.20` confirmed that
 Talos rejects this feature on a worker.
@@ -426,7 +417,7 @@ configurations on an administration laptop outside Git. Back up application
 PVCs separately; an etcd snapshot does not include their files. For consistent
 filesystem backups, stop the volume's writers, archive the PVC from a
 read-only helper mount, verify the archive and checksum, then restore the
-original workload replicas. Exclude user-selected media PVCs by never mounting
+original workload replicas. Exclude user-selected local PVCs by never mounting
 them in backup helpers. Temporary replica changes require pausing Argo's
 application controller; pause the monitoring operator as well when stopping
 its managed StatefulSets, and restore both controllers afterwards.
@@ -464,15 +455,15 @@ private: they contain credentials.
 Upgrade one node at a time. Upgrade and verify each worker before upgrading the
 control plane.
 
-Worker 2 serves the Jellyfin media library from the local `jellyfin-media`
-PV. Its `ExistingVolumeConfig` in `talos/patches/worker-2.yaml` selects the
+Worker 2 uses a local PV. Its `ExistingVolumeConfig` in
+`talos/patches/worker-2.yaml` selects the
 existing ext4 filesystem by UUID and mounts it at `/var/mnt/vault`. The Talos
 installation uses the separate 512 GB NVMe drive. Before any worker 2 Talos
-upgrade, verify both disk identities, the live media mount, and an Image
+upgrade, verify both disk identities, the live local mount, and an Image
 Factory installer with the worker's existing extensions, including `i915`
 and `iscsi-tools`. Use an in-place upgrade of the Talos system drive. After it
-rejoins, verify the media PVC, the source of Jellyfin's `/data` mount, and a
-read from an existing video before resuming maintenance.
+rejoins, verify the local PVC, the mount source and a read from an existing
+file before resuming maintenance.
 
 Run each upgrade only after the previous node and its volumes have recovered.
 
@@ -528,28 +519,11 @@ Each pod auto-unseals via GCP KMS and rejoins Raft on its own; no `vault
 operator unseal` step is needed. Deleting the active node causes a brief,
 automatic Raft leader election to one of the standbys.
 
-### Private services repo
+### Grant a namespace access to Vault
 
-`apps/app-of-apps/private-applications.yaml` is an ApplicationSet, scoped to
-the `private` AppProject, that mirrors `workload-applications.yaml` but
-sources from the private `git@github.com:Chazler/homelab-private.git` repo
-instead: every top-level `apps/*` directory in that repo becomes an
-Application, normally in its matching namespace. The split utility applications
-retain the existing `services` namespace; `media-stack` retains `jellyfin`.
-`apps/archive` is excluded from discovery.
-Argo CD authenticates with a read-only deploy key, stored as a `SealedSecret`
-at `apps/core/argocd/templates/private-repo-secret.yaml` (part of the
-self-managed `argocd` chart, so it reconciles like any other in-repo change).
-
-Vault access for a namespace created by the private repo works the same way
-as any platform/workload namespace, except the `VaultConnection`/`VaultAuth`/
-`VaultStaticSecret` manifests must live in the private chart itself (via
-`apps/platform/vault-secret-sync/templates/vault-static-secrets.yaml` for the
-exact shape to copy) rather than in this repo's `vault-secret-sync` values,
-so secret names/paths for private services aren't exposed here either. Before
-a private chart's `VaultStaticSecret` will work, create its Vault
-kubernetes-auth role and policy once (break-glass, not tracked in git — same
-as every other namespace's):
+Keep each `VaultStaticSecret` alongside the chart that consumes it. Create the
+namespace-specific Kubernetes auth role and policy once with administrator
+access. Replace `<namespace>` throughout before running the commands.
 
 ```bash
 kubectl exec -it -n vault vault-0 -- sh -c '
@@ -615,7 +589,7 @@ Do not cascade-delete an old Application during a rename or split.
 
 Directory discovery can briefly return a cached tree and recreate retired
 Applications. During the handoff, temporarily pin the live generator revision
-to the published private commit and enable `preserveResourcesOnDeletion`.
+to the published commit and enable `preserveResourcesOnDeletion`.
 Remove deletion finalizers from any recreated obsolete Applications before
 refreshing discovery. After the replacement Applications have adopted every
 resource, reapply the tracked `main` generator configuration and remove the
@@ -639,8 +613,7 @@ Exclude archived applications and externally managed databases from active
 cluster migrations.
 
 For a final cutover, pause the Argo application controller and stop all database
-writers: Umami and Idea Triage for `services/postgres`, Jellystat for
-`jellyfin/jellystat-db`, and Authentik server/worker for its PostgreSQL instance.
+writers, including the Authentik server and worker for its database.
 Verify there are no remaining client sessions. Export cluster roles with
 `pg_dumpall --globals-only` and each non-template database with `pg_dump -Fc`.
 Restore roles and databases into the rehearsed target with `pg_restore
@@ -650,7 +623,7 @@ Disable login and clear the password on any temporary restore administrator
 before connecting production clients. PostgreSQL requires its bootstrap role to
 retain SUPERUSER and system-object ownership; keep that role inaccessible.
 
-For the shared and Jellystat databases, mount the PVC at `/var/lib/postgresql`
+For deployments using the standard PostgreSQL 18+ image, mount the PVC at `/var/lib/postgresql`
 and set `PGDATA` to the target major version's directory, such as
 `/var/lib/postgresql/19/docker` for PostgreSQL 19. Authentik retains
 its upstream chart's `/bitnami/postgresql/data` layout and non-root UID 1001.
@@ -675,7 +648,7 @@ Argo, stop clients, restore the old chart/controller definition and original PVC
 bindings, then resume reconciliation. After new writes, reconcile or migrate
 that data before rollback to avoid losing changes.
 
-## Intel GPU allocation and Jellyfin Quick Sync
+## Intel GPU allocation and Quick Sync
 
 `apps/platform/intel-gpu-plugin` registers the i915 GPU on `k8s-worker-2`
 with kubelet. The platform Argo CD project allows its `intel-gpu-plugin`
@@ -695,17 +668,6 @@ kubectl get node k8s-worker-2 -o jsonpath='{.status.allocatable.gpu\.intel\.com/
 The allocatable value should be `1`. A single container allocation supports
 multiple concurrent FFmpeg transcodes; it is not a per-stream limit.
 
-After the media-stack configuration syncs, verify device access as the
-LinuxServer Jellyfin application user:
-
-```sh
-kubectl -n jellyfin rollout status deployment/jellyfin
-kubectl -n jellyfin exec deployment/jellyfin -- s6-setuidgid abc \
-  /usr/lib/jellyfin-ffmpeg/vainfo --display drm --device /dev/dri/renderD128
-```
-
-`vainfo` should list supported codec profiles without a device-open error.
-Then force video transcoding in a Jellyfin client by reducing playback quality
-and confirm the FFmpeg log uses `h264_qsv` or `hevc_qsv`. Direct Play and remux
-sessions do not verify hardware video transcoding. Jellyfin's Quick Sync
-setting lives in its persistent application configuration.
+For a workload requesting the GPU, check device access as the application user.
+Run `vainfo --display drm --device /dev/dri/renderD128` if available. Verify a
+hardware encode with `h264_qsv` or `hevc_qsv` in the FFmpeg log.
