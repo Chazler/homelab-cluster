@@ -1,5 +1,7 @@
 # Homelab
 
+![Three mini PCs beside a window overlooking a Dutch canal on a rainy night](docs/images/homelab.webp)
+
 I run a Kubernetes cluster on three mini PCs at home. This repo contains the cluster configuration and the code that deploys [my portfolio](https://joeriberman.nl).
 
 ## How it works
