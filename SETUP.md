@@ -546,6 +546,26 @@ vault write auth/kubernetes/role/vault-sync-<namespace> \
 '
 ```
 
+### Grant Kyverno read access to GHCR credentials
+
+Use this role instead of the namespace wildcard above for Kyverno. Run once
+with an authenticated Vault admin CLI. The services pull credential must
+have read-only package access to the private first-party images. The sync
+chart writes a Docker config secret in the Kyverno namespace. Signature
+verification runs in Audit mode on admission.
+
+```bash
+vault policy write vault-sync-kyverno - <<'EOF'
+path "kv/data/services/ghcr-image-pull-secret" {
+  capabilities = ["read"]
+}
+EOF
+vault write auth/kubernetes/role/vault-sync-kyverno \
+  bound_service_account_names=vault-secrets \
+  bound_service_account_namespaces=kyverno \
+  audience=vault policies=vault-sync-kyverno ttl=1h
+```
+
 ### Diagnose certificate issuance
 
 ```bash

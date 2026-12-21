@@ -14,6 +14,11 @@ caCertificate: |
   -----END CERTIFICATE-----
 
 namespaces:
+  kyverno:
+    secrets:
+      ghcr-image-pull-secret:
+        path: services/ghcr-image-pull-secret
+        type: kubernetes.io/dockerconfigjson
   portfolio:
     secrets:
       ghcr-image-pull-secret:
