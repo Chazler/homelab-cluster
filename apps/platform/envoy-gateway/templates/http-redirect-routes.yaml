@@ -47,3 +47,26 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: redirect-http-hashotident
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - name: envoy-gateway
+      sectionName: hashotident-http
+    - name: envoy-gateway
+      sectionName: hashotident-www-http
+  hostnames:
+    - hashotident.al
+    - www.hashotident.al
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: hashotident.al
+            statusCode: 301
