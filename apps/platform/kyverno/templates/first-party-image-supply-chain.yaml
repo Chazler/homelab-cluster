@@ -33,6 +33,9 @@ spec:
   evaluation:
     background:
       enabled: false
+  credentials:
+    secrets:
+      - ghcr-image-pull-secret
   validationConfigurations:
     mutateDigest: false
     verifyDigest: false
