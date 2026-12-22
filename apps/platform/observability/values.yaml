@@ -34,10 +34,15 @@ kube-prometheus-stack:
       image:
         tag: 2.18.0
         sha: 50fd64ea92f7b1091c221f5185db7566ef27e39e63277ff14cec5c1bed3b41c9
+      # Both health servers share the Grafana pod's network namespace.
       dashboards:
         resource: configmap
+        env:
+          HEALTH_PORT: "8080"
       datasources:
         resource: configmap
+        env:
+          HEALTH_PORT: "8081"
     admin:
       existingSecret: observability-grafana
       userKey: admin-user
