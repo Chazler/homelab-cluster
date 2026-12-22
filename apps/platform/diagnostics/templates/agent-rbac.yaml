@@ -3,6 +3,9 @@ kind: ClusterRole
 metadata:
   name: agent-devstation-workload-manager
 rules:
+  - apiGroups: [aquasecurity.github.io]
+    resources: [vulnerabilityreports]
+    verbs: [get, list]
   - apiGroups: [""]
     resources: [pods, services, configmaps]
     verbs: [get, list, watch, create, update, patch, delete]
