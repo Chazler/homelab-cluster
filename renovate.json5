@@ -1,22 +1,25 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended'],
+  extends: [
+    'config:recommended',
+  ],
   timezone: 'Europe/Amsterdam',
-  // Create and merge routine updates only during the overnight change window.
-  schedule: ['* 0-5 * * *'],
-  automergeSchedule: ['* 0-5 * * *'],
+  schedule: [
+    '* 0-5 * * *',
+  ],
+  automergeSchedule: [
+    '* 0-5 * * *',
+  ],
   platformAutomerge: false,
-  dependencyDashboard: true,
-  dependencyDashboardTitle: 'Dependency updates',
-  labels: ['renovate'],
+  dependencyDashboard: {
+    enabled: true,
+    title: 'Dependency updates',
+  },
+  labels: [
+    'renovate',
+  ],
   commitMessagePrefix: 'chore(deps):',
   prConcurrentLimit: 5,
-
-  // ghcr.io/chazler/* images are
-  // private packages; a PAT with read:packages, stored as the GHCR_TOKEN secret in
-  // the Mend portal, lets Renovate resolve their digests. GHCR's token-exchange
-  // endpoint requires Basic auth (username + PAT as password) rather than a bearer
-  // token, so this must use username/password, not the `token` field.
   hostRules: [
     {
       matchHost: 'ghcr.io',
@@ -25,127 +28,144 @@
       password: '{{ secrets.GHCR_TOKEN }}',
     },
   ],
-
-  // Helm chart dependencies (Chart.yaml under apps/**) are picked up automatically by
-  // the built-in helmv3 manager since every app directory is a real Helm chart.
-
   customManagers: [
     {
-      // Workload images are pinned by digest only (repo@sha256:...), with no floating
-      // tag in Git. Renovate treats an untagged digest reference as tracking "latest",
-      // matching how these images were originally pinned. currentDigest must include
-      // the "sha256:" prefix to match the format the docker datasource returns for
-      // newDigest -- without it, every dependency looked perpetually out-of-date since
-      // the string comparison could never match, even against its own current value.
       customType: 'regex',
       description: 'Digest-pinned container images in workload values.yaml files',
-      managerFilePatterns: ['/^apps/.*values\\.ya?ml$/'],
+      managerFilePatterns: [
+        '/^apps/.*values\\.ya?ml$/',
+      ],
       matchStrings: [
-        "(?:image|ref|frontendImage|apiImage|vpnImage):\\s*(?<depName>[a-zA-Z0-9.\\-_/]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
-        // Some Helm values, such as the portfolio chart, split the image
-        // repository and digest into separate fields under `image`.
-        "image:\\s*repository:\\s*(?<depName>[a-zA-Z0-9.\\-_/]+)\\s+digest:\\s*(?<currentDigest>sha256:[a-f0-9]{64})",
+        '(?:image|ref|frontendImage|apiImage|vpnImage):\\s*(?<depName>[a-zA-Z0-9.\\-_/]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
+        'image:\\s*repository:\\s*(?<depName>[a-zA-Z0-9.\\-_/]+)\\s+digest:\\s*(?<currentDigest>sha256:[a-f0-9]{64})',
       ],
       datasourceTemplate: 'docker',
       versioningTemplate: 'docker',
       currentValueTemplate: 'latest',
     },
     {
-      // Images pinned to an explicit major-version tag plus digest (e.g.
-      // postgres:16@sha256:...), used where floating on ":latest" risks a breaking
-      // major-version jump (see postgres, which broke both databases when
-      // "latest" silently moved from 15/16 to 18). Digest updates within the pinned
-      // tag surface as normal digest bumps; a change to a different tag (e.g. 16 ->
-      // 17) is typed as a major update and gated by the packageRule below.
       customType: 'regex',
       description: 'Explicitly tagged, digest-pinned container images',
-      managerFilePatterns: ['/^apps/.*values\\.ya?ml$/'],
+      managerFilePatterns: [
+        '/^apps/.*values\\.ya?ml$/',
+      ],
       matchStrings: [
-        "(?:image|ref|frontendImage|apiImage|vpnImage):\\s*(?<depName>[a-zA-Z0-9.\\-_/]+):(?<currentValue>[a-zA-Z0-9.\\-_]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+        '(?:image|ref|frontendImage|apiImage|vpnImage):\\s*(?<depName>[a-zA-Z0-9.\\-_/]+):(?<currentValue>[a-zA-Z0-9.\\-_]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
       ],
       datasourceTemplate: 'docker',
       versioningTemplate: 'docker',
     },
     {
-      // Vault's Helm chart can remain unchanged while its server and injector
-      // images receive releases. Explicit overrides also track injected agents.
       customType: 'regex',
       description: 'Explicit Vault chart image overrides',
-      managerFilePatterns: ['/^apps/platform/vault/values\\.yaml$/'],
+      managerFilePatterns: [
+        '/^apps/platform/vault/values\\.yaml$/',
+      ],
       matchStrings: [
-        "(?:image|agentImage):\\s*repository:\\s*(?<depName>hashicorp/vault(?:-k8s)?)\\s+tag:\\s*(?<currentValue>[a-zA-Z0-9.\\-_]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+        '(?:image|agentImage):\\s*repository:\\s*(?<depName>hashicorp/vault(?:-k8s)?)\\s+tag:\\s*(?<currentValue>[a-zA-Z0-9.\\-_]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
       ],
       datasourceTemplate: 'docker',
       versioningTemplate: 'docker',
     },
     {
-      // These pins are rendered as Tuppr upgrade targets when the plans are enabled.
       customType: 'regex',
       description: 'Talos Linux version',
-      managerFilePatterns: ['/^apps/platform/tuppr/values\\.yaml$/'],
-      matchStrings: ["talosVersion:\\s*(?<currentValue>v?[0-9.]+)"],
+      managerFilePatterns: [
+        '/^apps/platform/tuppr/values\\.yaml$/',
+      ],
+      matchStrings: [
+        'talosVersion:\\s*(?<currentValue>v?[0-9.]+)',
+      ],
       depNameTemplate: 'siderolabs/talos',
       datasourceTemplate: 'github-releases',
     },
     {
       customType: 'regex',
       description: 'Kubernetes version running on Talos',
-      managerFilePatterns: ['/^apps/platform/tuppr/values\\.yaml$/'],
-      matchStrings: ["kubernetesVersion:\\s*(?<currentValue>v?[0-9.]+)"],
+      managerFilePatterns: [
+        '/^apps/platform/tuppr/values\\.yaml$/',
+      ],
+      matchStrings: [
+        'kubernetesVersion:\\s*(?<currentValue>v?[0-9.]+)',
+      ],
       depNameTemplate: 'kubernetes/kubernetes',
       datasourceTemplate: 'github-releases',
     },
   ],
-
   packageRules: [
     {
-      // The built-in helm-values manager scans every values.yaml by default and was
-      // independently (mis)parsing the same digest-pinned image fields the custom
-      // regex manager above already handles correctly, producing duplicate entries
-      // and updates to an undefined version. The custom manager is the sole source
-      // of truth for these images.
       description: 'Disable the built-in helm-values manager; the custom regex manager above already covers digest-pinned images.',
-      matchManagers: ['helm-values'],
+      matchManagers: [
+        'helm-values',
+      ],
       enabled: false,
     },
     {
       description: 'Major updates require explicit review: keep them out of the dashboard until requested.',
-      matchUpdateTypes: ['major'],
+      matchUpdateTypes: [
+        'major',
+      ],
       dependencyDashboardApproval: true,
-      labels: ['renovate', 'major-update'],
+      labels: [
+        'renovate',
+        'major-update',
+      ],
     },
     {
       description: 'Keep Cilium separate from Talos and Kubernetes so compatible chart updates can deploy independently.',
-      matchManagers: ['helmv3'],
-      matchPackageNames: ['cilium'],
+      matchManagers: [
+        'helmv3',
+      ],
+      matchPackageNames: [
+        'cilium',
+      ],
       groupName: null,
     },
     {
       description: 'Talos and Kubernetes are separate maintenance operations; approve each only after live compatibility review.',
-      matchPackageNames: ['siderolabs/talos', 'kubernetes/kubernetes'],
+      matchPackageNames: [
+        'siderolabs/talos',
+        'kubernetes/kubernetes',
+      ],
       groupName: null,
       dependencyDashboardApproval: true,
     },
     {
       description: 'Vault image upgrades need backup and an ordered Raft rollout; keep them visible for explicit approval.',
-      matchDatasources: ['docker'],
-      matchPackageNames: ['hashicorp/vault', 'hashicorp/vault-k8s'],
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'hashicorp/vault',
+        'hashicorp/vault-k8s',
+      ],
       dependencyDashboardApproval: true,
     },
     {
       description: 'Updates require review unless a later rule opts them in.',
-      matchPackageNames: ['*'],
+      matchPackageNames: [
+        '*',
+      ],
       automerge: false,
     },
     {
       description: 'Automerge validated patch releases and rebuilt image digests during the change window.',
-      matchUpdateTypes: ['patch', 'digest'],
+      matchUpdateTypes: [
+        'patch',
+        'digest',
+      ],
       automerge: true,
       automergeType: 'pr',
     },
     {
       description: 'Storage engine upgrades and Vault, Talos, and Kubernetes maintenance require explicit review.',
-      matchPackageNames: ['longhorn', 'hashicorp/vault', 'hashicorp/vault-k8s', 'siderolabs/talos', 'kubernetes/kubernetes'],
+      matchPackageNames: [
+        'longhorn',
+        'hashicorp/vault',
+        'hashicorp/vault-k8s',
+        'siderolabs/talos',
+        'kubernetes/kubernetes',
+      ],
       automerge: false,
       dependencyDashboardApproval: true,
     },
