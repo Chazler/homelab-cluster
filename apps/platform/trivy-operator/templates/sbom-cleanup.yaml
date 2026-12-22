@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trivy-sbom-cleanup
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: trivy-sbom-cleanup
+rules:
+  - apiGroups: ["aquasecurity.github.io"]
+    resources: ["sbomreports", "clustersbomreports"]
+    verbs: ["list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: trivy-sbom-cleanup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: trivy-sbom-cleanup
+subjects:
+  - kind: ServiceAccount
+    name: trivy-sbom-cleanup
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: trivy-sbom-cleanup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      serviceAccountName: trivy-sbom-cleanup
+      restartPolicy: Never
+      nodeSelector:
+        kubernetes.io/hostname: k8s-worker-1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cleanup
+          image: python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+          env:
+            - name: SBOM_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: trivy-operator-config
+                  key: OPERATOR_SBOM_GENERATION_ENABLED
+            - name: SBOM_CACHE_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: trivy-operator-config
+                  key: OPERATOR_CLUSTER_SBOM_CACHE_ENABLED
+          command: ["python", "-IBu", "-c"]
+          args:
+            - |
+              import http.client, json, os, pathlib, ssl, time
+              from urllib.parse import urlencode
+
+              if any(os.environ[k] != "false" for k in ("SBOM_ENABLED", "SBOM_CACHE_ENABLED")):
+                  raise SystemExit("SBOM generation or caching is still enabled")
+
+              root = pathlib.Path("/var/run/secrets/kubernetes.io/serviceaccount")
+              api = http.client.HTTPSConnection("kubernetes.default.svc", timeout=30,
+                  context=ssl.create_default_context(cafile=str(root / "ca.crt")))
+              prefix = "/apis/aquasecurity.github.io/v1alpha1/"
+              kinds = ("sbomreports", "clustersbomreports")
+              def request(method, path, body=None):
+                  headers = {"Authorization": "Bearer " + (root / "token").read_text(),
+                             "Content-Type": "application/json"}
+                  if method == "GET":
+                      headers["Accept"] = "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1"
+                  api.request(method, prefix + path, body, headers)
+                  response = api.getresponse()
+                  data = response.read()
+                  if method == "DELETE" and response.status == 404:
+                      return
+                  if response.status not in (200, 202):
+                      raise RuntimeError(f"{method} returned {response.status}")
+                  if method == "GET":
+                      return json.loads(data)
+
+              def inventories(kind):
+                  params = {"limit": 10}
+                  while True:
+                      page = request("GET", kind + "?" + urlencode(params))
+                      for item in page["items"]:
+                          meta = item["metadata"]
+                          scope = "namespaces/" + meta["namespace"] + "/" if kind == "sbomreports" else ""
+                          yield scope + kind + "/" + meta["name"], meta["uid"]
+                      token = page["metadata"].get("continue")
+                      if not token:
+                          return
+                      params["continue"] = token
+
+              for kind in kinds:
+                  targets = list(inventories(kind))
+                  print(kind, "found", len(targets))
+                  for path, uid in targets:
+                      request("DELETE", path, json.dumps({"apiVersion": "v1", "kind": "DeleteOptions",
+                              "preconditions": {"uid": uid}, "propagationPolicy": "Orphan"}))
+                      time.sleep(0.3)
+                  for attempt in range(10):
+                      if not list(inventories(kind)):
+                          break
+                      time.sleep(3)
+                  else:
+                      raise SystemExit("Reports remain for " + kind)
+                  print(kind, "remaining", 0)
