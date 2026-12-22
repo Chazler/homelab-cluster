@@ -1,0 +1,35 @@
+name: Trivy report
+description: Check rendered manifests or one platform of a published GHCR image
+inputs:
+  manifests:
+    description: Directory containing rendered Kubernetes YAML
+    required: false
+    default: ''
+  digest:
+    description: Immutable digest in the caller's GHCR package
+    required: false
+    default: ''
+  platform:
+    description: Image platform
+    required: false
+    default: linux/amd64
+runs:
+  using: composite
+  steps:
+    - name: Scan and summarize
+      id: scan
+      shell: bash
+      env:
+        MANIFESTS: ${{ inputs.manifests }}
+        DIGEST: ${{ inputs.digest }}
+        PLATFORM: ${{ inputs.platform }}
+        REGISTRY_TOKEN: ${{ inputs.digest && github.token || '' }}
+      run: bash "$GITHUB_ACTION_PATH/scan.sh"
+    - name: Save filtered findings in private repositories
+      if: github.event.repository.private
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: trivy-${{ steps.scan.outputs.kind }}-${{ github.run_attempt }}
+        path: ${{ steps.scan.outputs.report }}
+        retention-days: 7
+        if-no-files-found: error

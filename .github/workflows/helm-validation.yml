@@ -23,10 +23,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/manifests/app-of-apps"
+          cp apps/app-of-apps/*.yaml "$RUNNER_TEMP/manifests/app-of-apps/"
           while IFS= read -r manifest; do
             chart="${manifest%/Chart.yaml}"
             name="${chart##*/}"
             helm dependency update "$chart"
             helm lint "$chart"
-            helm template "$name" "$chart" --namespace "$name" >/dev/null
+            helm template "$name" "$chart" --namespace "$name" > "$RUNNER_TEMP/manifests/$name.yaml"
           done < <(find apps -name Chart.yaml -not -path '*/charts/*' | sort)
+      - name: Audit rendered manifests
+        id: trivy
+        continue-on-error: true
+        uses: ./.github/actions/trivy
+        with:
+          manifests: ${{ runner.temp }}/manifests
+      - if: steps.trivy.outcome == 'failure'
+        run: echo "::warning::Trivy did not complete. Check the manifest scan logs."
