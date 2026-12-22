@@ -22,6 +22,8 @@ trivy-operator:
     # Vulnerability, exposed-secret, RBAC, infra-assessment, and
     # cluster-compliance scanners (config-audit is on by default too).
     vulnerabilityScannerEnabled: true
+    # Keep workload vulnerability reports without storing package inventories in the API server.
+    sbomGenerationEnabled: false
     exposedSecretScannerEnabled: true
     rbacAssessmentScannerEnabled: true
     infraAssessmentScannerEnabled: true
