@@ -50,4 +50,4 @@ serverApi:
       memory: 256Mi
 
 # Signed portfolio dev build fa651e5. Keep this independent of the production image.
-previewDigest: sha256:90f09efefc7014829e68585c20620f4d1801b1121cd403d525c83df43ecb5e46
+previewDigest: sha256:0180eeda90e2cc976997600f27944b33c1cbea8ebfbf075f6a90d99ebdff2ea5
