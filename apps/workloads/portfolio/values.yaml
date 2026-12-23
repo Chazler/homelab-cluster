@@ -49,5 +49,5 @@ serverApi:
     limits:
       memory: 256Mi
 
-# Signed portfolio dev build fa651e5. Keep this independent of the production image.
+# Signed portfolio dev build. Keep this independent of the production image.
 previewDigest: sha256:0180eeda90e2cc976997600f27944b33c1cbea8ebfbf075f6a90d99ebdff2ea5
