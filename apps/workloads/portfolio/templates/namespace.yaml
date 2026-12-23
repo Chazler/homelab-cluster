@@ -4,3 +4,4 @@ metadata:
   name: {{ .Release.Namespace }}
   labels:
     gateway.joeriberman.nl/allow: "true"
+    authentik-forward-auth-namespace: "true"
