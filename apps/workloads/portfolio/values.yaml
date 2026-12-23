@@ -7,7 +7,7 @@ imagePullSecrets:
 
 image:
   repository: ghcr.io/chazler/portfolio
-  digest: sha256:2c5f11191b0a3ff3ff2788c0ad501d5abcde2c19c18c9f788513dde6a14ac968
+  digest: sha256:2e1b03f13c0f8f71b81ba1002434acd6c4201872eef93609a955993cfc1aa077
   pullPolicy: IfNotPresent
 
 service:
