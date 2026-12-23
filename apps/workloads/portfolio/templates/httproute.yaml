@@ -29,10 +29,55 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: X-Content-Type-Options
+                value: nosniff
+              - name: X-Frame-Options
+                value: DENY
+              - name: Referrer-Policy
+                value: strict-origin-when-cross-origin
+              # Hash of the inline Umami loader in the portfolio's index.html.
+              # Update it alongside changes to that script, including whitespace.
+              - name: Content-Security-Policy
+                value: >-
+                  default-src 'self';
+                  base-uri 'self';
+                  object-src 'none';
+                  frame-ancestors 'none';
+                  script-src 'self' 'sha256-Or98rYlfX8jZwIFJfulLWFDTuZLJtQRXzFLT4YAKRqQ=' https://umami.joeriberman.nl/script.js;
+                  connect-src 'self' https://umami.joeriberman.nl/api/send;
+                  style-src 'self' 'unsafe-inline';
+                  img-src 'self' data: https:;
+                  font-src 'self' data:;
       backendRefs:
         - group: {{ .Values.route.backend.group | quote }}
           kind: {{ .Values.route.backend.kind | quote }}
           name: {{ (.Values.route.backend.serviceName | default (include "portfolio.fullname" .)) | quote }}
           port: {{ .Values.route.backend.port }}
           weight: {{ .Values.route.backend.weight }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "portfolio.fullname" . }}-www
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    {{- range $listener := list "web-http" "web-https" }}
+    - name: {{ $.Values.route.parentGateway.name | quote }}
+      namespace: {{ $.Values.route.parentGateway.namespace | quote }}
+      sectionName: {{ $listener }}
+    {{- end }}
+  hostnames:
+    - {{ printf "www.%s" .Values.route.hostname | quote }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: {{ .Values.route.hostname | quote }}
+            statusCode: 301
 {{- end }}
