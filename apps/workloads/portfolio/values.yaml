@@ -40,7 +40,7 @@ probes:
   failureThreshold: 3
 
 serverApi:
-  image: joeriberman/server-api:latest@sha256:17a68eba857d0287d939017c217e963837efd11a91987008a6b713b766ce4667
+  image: joeriberman/server-api:latest@sha256:0108c62f78e4b089100a6c682f9f9e6b04057da8a120a8f80b65fc357d0ccf6a
   secretName: server-api-env
   resources:
     requests:
