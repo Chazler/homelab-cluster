@@ -30,3 +30,10 @@ observabilityStorageClass:
   reclaimPolicy: Retain
   allowVolumeExpansion: true
   numberOfReplicas: "1"
+
+workerStorageClass:
+  name: worker-rwo
+  tag: worker
+  nodes:
+    - k8s-worker-1
+    - k8s-worker-2
