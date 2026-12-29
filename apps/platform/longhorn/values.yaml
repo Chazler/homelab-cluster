@@ -35,5 +35,9 @@ workerStorageClass:
   name: worker-rwo
   tag: worker
   nodes:
-    - k8s-worker-1
-    - k8s-worker-2
+    k8s-worker-1:
+      # Preserve 141 GiB for the host while allowing 333 GiB of replica requests.
+      disks:
+        default-disk-080400000000:
+          storageReserved: 151397597184
+    k8s-worker-2: {}

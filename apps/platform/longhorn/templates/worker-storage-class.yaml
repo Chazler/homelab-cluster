@@ -1,7 +1,7 @@
 {{- $class := .Values.workerStorageClass -}}
-{{- range $node := $class.nodes }}
-# Apply only the storage tag to Longhorn's existing node. Longhorn owns the
-# disks and scheduling state. Removing this chart must never delete a node.
+{{- range $node, $settings := $class.nodes }}
+# Own only the tag and any explicit reserve. Keep the existing Longhorn
+# node, its disk paths and its scheduling state independent of chart removal.
 apiVersion: longhorn.io/v1beta2
 kind: Node
 metadata:
@@ -12,6 +12,10 @@ metadata:
 spec:
   tags:
     - {{ $class.tag | quote }}
+  {{- with $settings.disks }}
+  disks:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 ---
 {{- end }}
 apiVersion: storage.k8s.io/v1
