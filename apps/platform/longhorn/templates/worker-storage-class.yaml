@@ -1,0 +1,28 @@
+{{- $class := .Values.workerStorageClass -}}
+{{- range $node := $class.nodes }}
+# Apply only the storage tag to Longhorn's existing node. Longhorn owns the
+# disks and scheduling state. Removing this chart must never delete a node.
+apiVersion: longhorn.io/v1beta2
+kind: Node
+metadata:
+  name: {{ $node }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Validate=false,Prune=false,Delete=false
+spec:
+  tags:
+    - {{ $class.tag | quote }}
+---
+{{- end }}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ $class.name }}
+provisioner: {{ .Values.storageClass.provisioner }}
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  nodeSelector: {{ $class.tag | quote }}
+  numberOfReplicas: "2"
+  replicaSoftAntiAffinity: "disabled"

@@ -36,12 +36,20 @@ trivy-operator:
     # Cap how many scan jobs run at once and how long stale reports live.
     scanJobsConcurrentLimit: 2
     scanJobTimeout: 10m
-    scanJobNodeSelector:
-      kubernetes.io/hostname: k8s-worker-1
     scannerReportTTL: "24h"
 
     # Standalone scan containers contend for a shared BoltDB cache lock.
     builtInTrivyServer: true
+
+  # This is the scan job ConfigMap. The operator pod has a separate selector.
+  trivyOperator:
+    scanJobAffinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
 
   trivy:
     # Limit report size while retaining medium and higher vulnerability findings.
@@ -56,6 +64,8 @@ trivy-operator:
   # hostPath mount. Drop those two mounts from the chart's default list;
   # keep the rest, which map to paths Talos does populate.
   nodeCollector:
+    # Host scans must run on their own node. Skip control planes at source.
+    excludeNodes: "node-role.kubernetes.io/control-plane="
     volumeMounts:
       - name: var-lib-etcd
         mountPath: /var/lib/etcd
