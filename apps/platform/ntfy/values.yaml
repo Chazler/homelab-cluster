@@ -1,4 +1,4 @@
-image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+image: binwiederhier/ntfy:v2.41.0@sha256:08ef0c00ff7d0d6b2bbd706944fdd3e0da30f317905426ffbc76c3d73d33cb90
 hostname: ntfy.joeriberman.nl
 storageClassName: observability-rwo
 storageSize: 1Gi
