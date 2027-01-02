@@ -17,6 +17,7 @@ spec:
   description: Platform/infrastructure Applications (apps/platform/*, argocd, cilium).
   sourceRepos:
     - https://github.com/Chazler/homelab-cluster.git
+{{- define "homelab.platformDestinations" }}
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -60,6 +61,10 @@ spec:
     # this workload namespace (see apps/platform/vault-secret-sync/values.yaml).
     - server: https://kubernetes.default.svc
       namespace: portfolio
+{{- end }}
+{{- $platform := include "homelab.platformDestinations" . | fromYaml }}
+{{- if not $platform.destinations }}{{ fail "platform destinations are required" }}{{ end }}
+{{- toYaml $platform | nindent 2 }}
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -122,11 +127,15 @@ spec:
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
-    - group: ""
-      kind: PersistentVolume
   namespaceResourceWhitelist:
-    - group: "*"
-      kind: "*"
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: gateway.envoyproxy.io
+      kind: BackendTrafficPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -138,9 +147,15 @@ spec:
   sourceRepos:
     - git@github.com:Chazler/homelab-private.git
   destinations:
-    # Tuppr workloads can request Talos administrator credentials.
+    # Exclude every platform destination, including future additions.
+    {{- range $destination := $platform.destinations }}
+    - server: {{ $destination.server | quote }}
+      namespace: {{ printf "!%s" $destination.namespace | quote }}
+    {{- end }}
     - server: https://kubernetes.default.svc
-      namespace: "!tuppr"
+      namespace: "!default"
+    - server: https://kubernetes.default.svc
+      namespace: "!kube-*"
     - server: https://kubernetes.default.svc
       namespace: "*"
   clusterResourceWhitelist:
@@ -149,5 +164,49 @@ spec:
     - group: ""
       kind: PersistentVolume
   namespaceResourceWhitelist:
-    - group: "*"
-      kind: "*"
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: batch
+      kind: CronJob
+    - group: batch
+      kind: Job
+    - group: gateway.envoyproxy.io
+      kind: BackendTrafficPolicy
+    - group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+    - group: gateway.networking.k8s.io
+      kind: ReferenceGrant
+    - group: monitoring.coreos.com
+      kind: PodMonitor
+    - group: monitoring.coreos.com
+      kind: PrometheusRule
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: secrets.hashicorp.com
+      kind: VaultAuth
+    - group: secrets.hashicorp.com
+      kind: VaultConnection
+    - group: secrets.hashicorp.com
+      kind: VaultStaticSecret
